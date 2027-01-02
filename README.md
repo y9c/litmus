@@ -12,6 +12,22 @@ Five examples show how the same workflow handles DNA and RNA, including both for
 
 ## Run with one command
 
+### Linux executable (preview)
+
+The [Linux build](https://github.com/y9c/litmus/actions/workflows/standalone.yml) produces a self-extracting executable for Ubuntu 24.04 on x86-64 with AVX2. Download the artifact from a successful run and unzip it. The executable includes Python, Snakemake and the analysis tools. It uses system Bash and tar and runs without Apptainer. Supply your own references and annotations in [config.yaml](config.yaml).
+
+```bash
+sha256sum -c litmus.sha256
+chmod +x litmus
+./litmus -c config.yaml -o results -j 8 reads_R1.fastq.gz reads_R2.fastq.gz
+```
+
+Supply one FASTQ for single-end reads or two for paired-end reads. These replace the reads of a single library and preserve its adapter settings. Omit the FASTQ arguments to run the samples listed in YAML. Paths in YAML resolve relative to that file. Command-line paths resolve from the current directory. Use a separate output directory for each input manifest.
+
+The first run extracts the runtime into `$XDG_CACHE_HOME/litmus` (default `~/.cache/litmus`). Subsequent runs reuse it. Choose a writable cache that allows execution.
+
+### Apptainer
+
 Download the [standalone SIF](https://github.com/y9c/litmus/releases/latest/download/litmus.sif), edit the [paired human CAM-seq](config.yaml) or [bacterial](config_ecoli.yaml) template and save it as `config.yaml`. With Apptainer on x86-64 Linux (AVX2), mount your data directory and run:
 
 ```bash

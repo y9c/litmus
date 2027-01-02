@@ -1,11 +1,12 @@
 """Run the bundled workflow with an optional single FASTQ library."""
+
 import argparse
 import os
-from pathlib import Path
 import re
 import shlex
 import sys
 import tempfile
+from pathlib import Path
 
 import yaml
 
@@ -14,17 +15,23 @@ def prepare(args):
     config = Path(args.config).resolve(strict=True)
     cfg = yaml.safe_load(config.read_text())
     if not isinstance(cfg, dict):
-        raise ValueError("Expected a YAML mapping")
+        raise TypeError("Expected a YAML mapping")
     if len(args.fastq) > 2:
         raise ValueError("Supply one FASTQ or a pair")
-    samples = cfg.get("samples") or cfg.get("samples_" + str(cfg.get("batch", "litmus_run"))) or {}
+    samples = (
+        cfg.get("samples")
+        or cfg.get("samples_" + str(cfg.get("batch", "litmus_run")))
+        or {}
+    )
     if args.fastq:
         if len(samples) > 1:
             raise ValueError("For multiple samples, supply the YAML alone")
         existing = next(iter(samples), None)
         name = args.sample or (str(existing) if existing is not None else "sample")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-            raise ValueError("Use letters, digits, underscores and hyphens in the sample name")
+            raise ValueError(
+                "Use letters, digits, underscores and hyphens in the sample name"
+            )
         reads = [Path(f).resolve(strict=True) for f in args.fastq]
         if not all(f.is_file() for f in reads) or len(set(reads)) != len(reads):
             raise ValueError("Expected distinct FASTQ files")
@@ -75,15 +82,26 @@ def main():
         paths = cfg.setdefault("path", {})
         for key, value in defaults["path"].items():
             if "/pipeline/src/" in value:
-                paths.setdefault(key, shlex.join([sys.executable, str(home / "src" / Path(value).name)]))
+                paths.setdefault(
+                    key,
+                    shlex.join([sys.executable, str(home / "src" / Path(value).name)]),
+                )
         out = Path(args.outdir).resolve()
         out.mkdir(parents=True, exist_ok=True)
         target = out / "litmus.inputs.yaml"
         if target == Path(args.config).resolve():
             p.error("Choose an output directory separate from the input manifest")
-        with tempfile.NamedTemporaryFile("w", dir=out, delete=False) as tmp:
-            yaml.safe_dump(cfg, tmp, sort_keys=False)
-        os.replace(tmp.name, target)
+        manifest = yaml.safe_dump(cfg, sort_keys=False)
+        with tempfile.TemporaryDirectory(dir=out) as staging:
+            tmp = Path(staging) / target.name
+            tmp.write_text(manifest)
+            try:
+                os.link(tmp, target)
+            except FileExistsError:
+                if target.is_symlink() or target.read_text() != manifest:
+                    p.error(
+                        "Output directory already contains a different input manifest"
+                    )
     except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as exc:
         p.error(str(exc))
     os.chdir(out)
