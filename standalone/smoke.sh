@@ -14,6 +14,7 @@ cd results
 cp ../data/mixed/truth .
 python=("$XDG_CACHE_HOME"/litmus/*/bin/python3)
 export LD_LIBRARY_PATH="$(dirname "${python[0]}")/../lib"
+export PATH="$(dirname "${python[0]}"):$PATH"
 "$python" ../tests/release/by_length.py
 "$python" ../tests/release/score.py mixed | diff - <(grep -P '^mixed\t' ../tests/release/expected.tsv)
 test -s report.html && test -s genome/sim.bam && test -s genome/sim.bam.bai

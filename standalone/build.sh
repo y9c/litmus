@@ -31,5 +31,7 @@ python3 -c 'import sys, snakemake, pysam, polars, numpy, yaml, coralsnake, prism
 for cmd in snakemake markdup coralsnake countmut prismalign cutseq; do "$cmd" --help >/dev/null; done
 python3 tests/release/verify_sif.py < docker/requirements.txt
 tar -C "$dest" -czf standalone/runtime.tar.gz .
+du -sh "$dest" "$site" standalone/runtime.tar.gz
+export CGO_ENABLED=0
 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSION) -X main.digest=$(sha256sum standalone/runtime.tar.gz | cut -d' ' -f1)" -o dist/litmus standalone/main.go
 sha256sum dist/litmus > dist/litmus.sha256
