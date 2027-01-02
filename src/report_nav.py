@@ -209,9 +209,26 @@ details[open]>summary.flat:before{content:"Hide "}
  #sites .motif-line span{grid-template-columns:1fr 49px;gap:2px}
  #sites .motif-line span:before{height:4px}
 }
+.job-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;color:#446076;font-size:13px}
+.job-heading h2{margin:0;border:0}
+.job-heading input{margin-left:auto;padding:6px 10px;border:1px solid #b8cad4;border-radius:6px;color:inherit;background:transparent;max-width:100%}
+.job-scroll{max-height:315px;overflow:auto;border-block:1px solid #d6e3ea}
+.job-scroll th{position:sticky;top:0;background:#eff6f7;z-index:1}
+.job-scroll td:not(:first-child){background:linear-gradient(90deg,#d8efea var(--fill),transparent var(--fill));font-variant-numeric:tabular-nums}
+.job-scroll td:nth-child(3){background-image:linear-gradient(90deg,#e2eaf6 var(--fill),transparent var(--fill))}
+.job-scroll td:nth-child(4){background-image:linear-gradient(90deg,#f4e8dc var(--fill),transparent var(--fill))}
+.job-scroll tr[hidden]{display:none}
+@media print{.job-scroll{max-height:none;overflow:visible}.job-heading input{display:none}.job-scroll tr[hidden]{display:table-row}}
 </style>"""
 
 SCRIPT = """<script>
+document.querySelectorAll('.job-heading input').forEach(input=>{
+ const rows=input.closest('article').querySelectorAll('tbody tr');
+ input.addEventListener('input',()=>{
+  const term=input.value.trim().toLowerCase();
+  rows.forEach(row=>row.hidden=!row.cells[0].textContent.toLowerCase().includes(term));
+ });
+});
 document.querySelectorAll('#summary .stats>div').forEach(card=>{
  const label=card.querySelector('span')?.textContent;
  const dest=label?.startsWith('Input ')?'trim':{'Trim retention':'trim','Mapping rate':'mapping','Target retention':'mapping','Candidate sites':'sites'}[label];

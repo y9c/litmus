@@ -38,3 +38,8 @@ jobs:
             dist/litmus
             dist/litmus.sha256
           compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mixed-report
+          path: results/report.html
+          if-no-files-found: error

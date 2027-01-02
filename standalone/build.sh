@@ -39,6 +39,8 @@ for cmd in snakemake markdup coralsnake countmut prismalign cutseq; do "$cmd" --
 python3 standalone/check_inputs.py
 python3 tests/release/verify_sif.py < docker/requirements.txt
 tar -C "$dest" -cf - . | xz -T2 -6 > standalone/runtime.tar.xz
+find "$dest" -type f -name "*.so*" -exec readelf -V {} + 2>/dev/null | grep -oE "GLIBC_2\.[0-9]+" | sort -Vu | tail -1 || true
+for exe in "$bin"/{python3,samtools,bgzip,hisat3n,hisat2-align-s,falco}; do ldd "$exe" || true; done
 du -sh "$dest" "$site" standalone/runtime.tar.xz
 export CGO_ENABLED=0
 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSION) -X main.digest=$(sha256sum standalone/runtime.tar.xz | cut -d' ' -f1)" -o dist/litmus standalone/main.go

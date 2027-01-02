@@ -1,6 +1,7 @@
 """Offline, run-level summary. Keep mapping decisions separate from BAM record counts."""
 
 import csv
+import os
 
 if __package__:
     from . import report_nav
@@ -63,6 +64,49 @@ def bars(title, values, total, color=""):
             f'<small title="{n:,}">{percent(n, total)}</small></div>'
         )
     return f'<article class="{color}"><h2>{title}</h2>{"".join(items)}</article>'
+
+
+def resource_panel(jobs):
+    if not jobs:
+        return ""
+
+    def value(raw):
+        try:
+            number = float(raw)
+        except (TypeError, ValueError):
+            return None
+        return number if math.isfinite(number) and number >= 0 else None
+
+    def cell(number, scale):
+        if number is None:
+            return "<td>—</td>"
+        width = 100 * number / scale if scale else 0
+        return f'<td style="--fill:{width:.2f}%">{number:,.2f}</td>'
+
+    data = []
+    for seconds, name, rss, cpu in jobs:
+        cpu = value(cpu)
+        active = cpu / seconds if seconds and cpu is not None else None
+        data.append((name, seconds, active, value(rss)))
+    maxima = [max(row[i] or 0 for row in data) for i in (1, 2, 3)]
+    records = "".join(
+        f"<tr><td>{escape(name)}</td>"
+        + "".join(cell(x, scale) for x, scale in zip(metrics, maxima, strict=True))
+        + "</tr>"
+        for name, *metrics in sorted(data, key=lambda row: (-row[1], row[0]))
+    )
+    caps = []
+    for key, unit in (("LITMUS_CORES", "cores"), ("LITMUS_MEMORY_MIB", "MiB")):
+        raw = os.getenv(key, "")
+        if raw.isdecimal():
+            caps.append(f"{raw} {unit}")
+    budget = " · ".join(caps)
+    return f"""<article class="job-view">
+<div class="job-heading"><h2>Job resources</h2><span>{len(data)} jobs · {budget or "Recorded benchmarks"}</span>
+<input type="search" aria-label="Filter jobs" placeholder="Filter jobs"></div>
+<div class="job-scroll data-pane"><table><thead><tr><th>Job</th><th>Time (s)</th><th>Mean cores</th><th>Peak RSS (MiB)</th></tr></thead>
+<tbody>{records}</tbody></table></div>
+<p class="note">Recorded jobs in this output directory, longest first. Mean cores = CPU seconds / elapsed seconds. Shading scales to each column maximum. Jobs may overlap. Missing values are shown as —.</p></article>"""
 
 
 def build(root, base, runs, summary="", panels=None):
@@ -223,7 +267,14 @@ def build(root, base, runs, summary="", panels=None):
         for r in rows(f):
             if r.get("s", "").replace(".", "", 1).isdigit():
                 rss = r.get("max_rss", "")
-                stages.append((float(r["s"]), f.name.split(".benchmark")[0], rss))
+                stages.append(
+                    (
+                        float(r["s"]),
+                        f.name.split(".benchmark")[0],
+                        rss,
+                        r.get("cpu_time"),
+                    )
+                )
     config = root / "mapping.generated.yaml"
     pipeline = ""
     if config.exists():
@@ -268,10 +319,7 @@ def build(root, base, runs, summary="", panels=None):
     layer = assignment(layers, clean, mapped)
     dist = depth_curve(hist)
     motif = flanks(motifs) or bars("Top candidate motifs", motifs.most_common(5), calls)
-    perf = "".join(
-        f"<tr><td>{escape(k)}</td><td>{s:,.1f}</td><td>{escape(rss)}</td></tr>"
-        for s, k, rss in sorted(stages, reverse=True)
-    )
+    perf = resource_panel(stages)
     rates = "".join(
         f'<div class="meter" title="{m:,} / {n:,}"><span>{escape(r)}</span><i><b style="width:{100 * m / n if n else 0}%"></b></i><small>{percent(m, n)}</small></div>'
         for r, n, m in mapping_rows
@@ -279,7 +327,7 @@ def build(root, base, runs, summary="", panels=None):
 
     mapping_panel = f"<article><h2>Mapping · by run</h2>{rates}</article>"
     extra = evidence_grid(grid)
-    timing = footprint(stages)
+    timing = footprint([job[:3] for job in stages])
     if panels is not None:
         panels["mapping"] = (
             '<div class="plots">' + "".join(outcomes) + mapping_panel + "</div>"
@@ -295,13 +343,13 @@ def build(root, base, runs, summary="", panels=None):
 <div class="stats">{header}</div>{notices}{summary}
 <div class="plots">{flow}{layer}{timing}{dist}{motif}{extra}</div>
 <p class="note">Mapping includes mask layers and uses trimmed input. Target retention uses deduplicated transcript and genome R1 or single reads per raw input. Inserts require both mates in one exon.</p>
-<details><summary>Exact counts, sample QC and job resources</summary>
+<h2>Sample results</h2>
 
 <p>{" · ".join(f"{k} {d}" for k, _, d in cards)}</p>
 <article><table><thead><tr><th>Sample</th><th>Covered candidates</th><th>Total depth</th><th>Unconverted</th><th>Unconverted / depth</th></tr></thead><tbody>{results}</tbody></table></article>
 <p class="note">Filtered candidates only. The pooled unconverted fraction is conditional on site selection and does not estimate global modification abundance. Motifs show counts without background correction.</p>
-<div class="spread"><article><h2>Genome BAM · QC</h2><table><thead><tr><th>Sample</th><th>High quality</th><th>Exonic</th><th>Intronic</th><th>Intergenic</th><th>Mismatch</th></tr></thead><tbody>{"".join(qc)}</tbody></table></article>
-<article><h2>Job resources</h2><table><thead><tr><th>Rule</th><th>Seconds</th><th>RSS (MiB)</th></tr></thead><tbody>{perf}</tbody></table></article></div></details>"""
+<article><h2>Genome BAM · QC</h2><table><thead><tr><th>Sample</th><th>High quality</th><th>Exonic</th><th>Intronic</th><th>Intergenic</th><th>Mismatch</th></tr></thead><tbody>{"".join(qc)}</tbody></table></article>
+{perf}"""
 
 
 STYLE = """
@@ -477,9 +525,18 @@ def render(root, base, runs, bodies, styles, script, stamp):
                 [
                     ("Eligible", a["eligible"]),
                     (f"Depth >{a['min_depth']}", a["depth"]),
-                    (f"Unconverted ≥{a['min_support']}" if "min_support" in a else f"Fraction ≥{a['min_ratio']:.0%}", a["fraction"]),
+                    (
+                        f"Unconverted ≥{a['min_support']}"
+                        if "min_support" in a
+                        else f"Fraction ≥{a['min_ratio']:.0%}",
+                        a["fraction"],
+                    ),
                     ("Retained", a["kept"]),
-                    *([("BH q ≤ 0.05", a["significant"])] if "significant" in a else []),
+                    *(
+                        [("BH q ≤ 0.05", a["significant"])]
+                        if "significant" in a
+                        else []
+                    ),
                 ],
                 a["eligible"],
                 "blue",
