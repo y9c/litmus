@@ -334,6 +334,7 @@ def render_fastqc(name, mods, counts, sid):
 
     parts = [f'<section id="{sid}"><h2>{esc(name)} <span class="count">QC</span></h2>{head}']
 
+    parts.append("<!--qc-plots-->")
     for mod, cols in (("Per base sequence quality", ["#Base", "Mean", "Median"]),
                       ("Per sequence quality scores", ["#Quality", "Count"]),
                       ("Per sequence GC content", ["#GC Content", "Count"]),
@@ -363,6 +364,7 @@ def render_fastqc(name, mods, counts, sid):
             parts.append(f'<h3 style="font-size:14px;margin:14px 0 4px">{esc(mod)}</h3>'
                          f'<div class="svgwrap">{svg_multi(series, xlab=xlab)}</div>')
 
+    parts.append("<!--/qc-plots-->")
     m = mods.get("Overrepresented sequences")
     if m and m["rows"]:
         parts.append("<h3 style='font-size:14px;margin:14px 0 4px'>Overrepresented sequences</h3>"

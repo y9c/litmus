@@ -476,20 +476,6 @@ document.addEventListener('pointerdown',e=>{
  if(el)readPoint(el,e.clientX,e.clientY);else hideProbe();
 });
 window.addEventListener('scroll',hideProbe,true);
-function showPage(){
- const target=document.getElementById(location.hash.slice(1));
- const active=target?.closest('.panel')||document.querySelector('.panel');
- document.querySelectorAll('.panel').forEach(p=>p.hidden=p!==active);
- document.querySelectorAll('nav a').forEach(a=>{
- if(a.hash==='#'+active.id)a.setAttribute('aria-current','page');
- else a.removeAttribute('aria-current');
- });
- if(target && target!==active){
- for(let p=target.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
- target.scrollIntoView();
- }else window.scrollTo(0,0);
-}
-window.addEventListener('hashchange',showPage);showPage();
 </script>"""
 
 
@@ -502,12 +488,13 @@ def render(root, base, runs, bodies, styles, script, stamp):
     panels = [build(root, base, runs, summary, supplemental), *bodies]
     for i, plots in [(1, trim), (2, unmapped), (5, rna)]:
         if plots:
-            panels[i] = (
-                plots
-                + "<details><summary>Full QC details</summary>"
-                + panels[i]
-                + "</details>"
-            )
+            # Preserve the raw overview and sequence tables. The same QC
+            # curves are already drawn above with both mates aligned.
+            if i in (1, 2):
+                panels[i] = re.sub(
+                    r"<!--qc-plots-->.*?<!--/qc-plots-->", "", panels[i], flags=re.DOTALL
+                )
+            panels[i] = plots + panels[i]
     diagnostics = []
     audit = root / "report_sites/filtered.tsv.audit.json"
     if audit.exists():
@@ -589,7 +576,9 @@ def render(root, base, runs, bodies, styles, script, stamp):
         body = re.sub(
             r'(?<![-\w])(id="|href="#)', lambda m, key=key: m[1] + key + "-", body
         )
-        content.append(f'<div class="panel" id="{key}">{body}</div>')
+        title = report_nav.MAIN.get(key) or report_nav.SUB[key]
+        heading = f'<h2 class="chapter">{title}</h2>' if i else ""
+        content.append(f'<div class="panel" id="{key}">{heading}{body}</div>')
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>LITMUS · Sequencing report</title>
 <style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><b>LITMUS</b>Sequencing report</h1>

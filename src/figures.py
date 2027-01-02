@@ -149,6 +149,20 @@ def group(*plots):
     return '<div class="plots">' + "".join(plots) + "</div>" if any(plots) else ""
 
 
+def mate_grid(series):
+    blocks = []
+    for metric in dict.fromkeys(key for charts in series.values() for key in charts):
+        pair = []
+        for end in ("R1", "R2"):
+            plot = series.get(end, {}).get(metric)
+            pair.append(
+                plot
+                or f'<figure><h3>{end} · {escape(metric)}</h3><p class="note">No observations</p></figure>'
+            )
+        blocks.append('<div class="mate-pair">' + "".join(pair) + "</div>")
+    return '<div class="mate-grid">' + "".join(blocks) + "</div>" if blocks else ""
+
+
 def read_plots(root, run, kind):
     ends = {}
     for end in ("R1", "R2"):
@@ -217,15 +231,29 @@ def read_plots(root, run, kind):
             coverage.append((e, curve))
     plots.append(chart("Reads reaching cycle · %", coverage, "Cycle", 100))
     status = {}
+    separate = {}
+    # Put both mates on the same vertical scale even for small signals.
+    adapter_peak = max(
+        (
+            y
+            for m in ends.values()
+            if "Adapter Content" in m
+            for i in range(1, len(m["Adapter Content"][1]))
+            for _, y in values(m["Adapter Content"], i)
+            if math.isfinite(y)
+        ),
+        default=0,
+    )
     for end, mods in ends.items():
+        mate = separate[end] = {}
         dup = mods.get("Sequence Duplication Levels")
         if dup and len(dup[1]) >= 2:
             col = len(dup[1]) - 1
             bins = [(row[0], row[col]) for row in dup[2] if len(row) > col]
             if bins:
-                plots.append(duplication(end, bins))
+                mate["Sequence duplication"] = duplication(end, bins)
         if "Per base sequence quality" in mods:
-            plots.append(quality(end, mods["Per base sequence quality"]))
+            mate["Quality spread"] = quality(end, mods["Per base sequence quality"])
         for name, (flag, hdr, data) in mods.items():
             status.setdefault(name, []).append(
                 f'<span class="{escape(flag.lower())}" title="{end} {escape(flag)}">{end} {escape(flag)}</span>'
@@ -236,22 +264,25 @@ def read_plots(root, run, kind):
         ]:
             if name in mods:
                 h = mods[name][1]
-                plots.append(
-                    chart(
-                        end + " · " + title + " (%)",
-                        [
-                            (tag, values(mods[name], i))
-                            for i, tag in enumerate(h[1:], 1)
-                        ],
-                        "Cycle",
-                        100 if name.startswith("Per") else 0,
-                    )
+                mate[title] = chart(
+                    end + " · " + title + " (%)",
+                    [(tag, values(mods[name], i)) for i, tag in enumerate(h[1:], 1)],
+                    "Cycle",
+                    100 if name.startswith("Per") else adapter_peak,
                 )
+    if run.startswith("PE/"):
+        plots.append(mate_grid(separate))
+    else:
+        plots.extend(plot for series in separate.values() for plot in series.values())
     flags = (
         '<div class="flags">'
         + "".join(f"<div>{escape(k)} {' '.join(v)}</div>" for k, v in status.items())
         + "</div>"
     )
+    if run.startswith("PE/"):
+        for end in ("R1", "R2"):
+            if end not in ends:
+                flags += f'<p class="note">{end} · No QC profile available</p>'
     return plots, flags
 
 
@@ -337,7 +368,7 @@ def figures(root, runs):
             )
         charts, flags = read_plots(qc, run, "unmapped")
         if charts:
-            paired_qc = []
+            paired_qc = {}
             for end in ("R1", "R2"):
                 profiles = [
                     profile(
@@ -359,36 +390,37 @@ def figures(root, runs):
                 ]:
                     if all(module in m for m in profiles):
                         if module != "Per sequence GC content":
-                            paired_qc.append(
-                                cycle_plot(
-                                    end + " · " + title,
-                                    [
-                                        (name, m[module])
-                                        for name, m in zip(
-                                            ("All trimmed", "Unmapped"), profiles
-                                        )
-                                    ],
-                                    normalized,
-                                )
-                            )
-                            continue
-                        paired_qc.append(
-                            chart(
+                            paired_qc.setdefault(end, {})[title] = cycle_plot(
                                 end + " · " + title,
                                 [
-                                    (name, values(m[module], 1, normalized))
+                                    (name, m[module])
                                     for name, m in zip(
                                         ("All trimmed", "Unmapped"), profiles
                                     )
                                 ],
-                                axis,
-                                0,
                                 normalized,
                             )
+                            continue
+                        paired_qc.setdefault(end, {})[title] = chart(
+                            end + " · " + title,
+                            [
+                                (name, values(m[module], 1, normalized))
+                                for name, m in zip(
+                                    ("All trimmed", "Unmapped"), profiles
+                                )
+                            ],
+                            axis,
+                            0,
+                            normalized,
                         )
             if paired_qc:
                 unmap.append(
-                    f"<h2>{label} · All trimmed vs unmapped</h2>" + group(*paired_qc)
+                    f"<h2>{label} · All trimmed vs unmapped</h2>"
+                    + (
+                        mate_grid(paired_qc)
+                        if run.startswith("PE/")
+                        else group(*paired_qc["R1"].values())
+                    )
                 )
             unmap.append(f"<h2>{label}</h2>" + flags + group(*charts))
     for sample in sorted(set(runs.values())):

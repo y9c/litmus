@@ -102,7 +102,7 @@ STYLE = """<style>
  #sites section[id^="sites-motiffig"]>div[style*="grid-template-columns"]{overflow:auto;grid-template-columns:repeat(2,minmax(270px,1fr))!important}
  .flags{font-size:11px}
  .flags div{padding:2px 0}
- .flags:not(.all) div:has(.pass):not(:has(span:not(.pass))){display:none}
+
  .mobile-control{display:block;border:none;background:none;color:#006e66;font:600 11px system-ui;min-height:32px;padding:2px 0}
  .plots{margin:6px 0;gap:6px 10px}
  .plots>figure,.plots>article{padding:0}
@@ -238,6 +238,28 @@ details[open]>summary.flat:before{content:"Hide "}
 .job-scroll td:nth-child(4){background-image:linear-gradient(90deg,#f4e8dc var(--fill),transparent var(--fill))}
 .job-scroll tr[hidden]{display:none}
 @media print{.job-scroll{max-height:none;overflow:visible}.job-heading input{display:none}.job-scroll tr[hidden]{display:table-row}}
+main>.panel{scroll-margin-top:52px}
+main>.panel+.panel{margin-top:24px;border-top:2px solid var(--accent)}
+main .panel h2.chapter{font-size:18px!important;color:var(--accent);margin:0;padding:10px 0 4px;border:0}
+#steps{position:sticky;top:0;z-index:20;overflow-x:auto;justify-content:flex-start;gap:clamp(14px,2vw,26px)}
+.mate-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr));gap:10px 18px;min-width:0}
+.mate-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;border-top:1px solid var(--line)}
+.mate-pair figure{margin:0;min-width:0;display:grid;grid-template-rows:2.8em auto 1fr;align-items:start}
+.mate-pair figure h3{margin:0;padding:4px 0;line-height:1.2}
+.mate-pair figcaption{display:flex;flex-wrap:wrap;gap:2px 8px;margin-bottom:4px}
+.mate-pair figcaption span{white-space:normal;overflow-wrap:anywhere}
+.mate-pair svg{width:100%;max-height:170px}
+#trim .flags>div,#unmapped .flags>div{display:flex;align-items:center;gap:4px}
+.flags>div span:first-of-type{margin-left:auto}
+@media(max-width:719px){
+ #steps{gap:15px}
+ .mate-pair{gap:6px}
+ .mate-pair figure h3{font-size:11px!important}
+ .mate-pair figure svg text{font-size:17px}
+ #trim .flags,#unmapped .flags{grid-template-columns:1fr}
+}
+@media(max-width:359px){.mate-pair{grid-template-columns:1fr}}
+@media print{#steps{display:none}.mate-pair{break-inside:avoid}}
 </style>"""
 
 SCRIPT = """<script>
@@ -256,18 +278,6 @@ document.querySelectorAll('#summary .stats>div').forEach(card=>{
  link.href='#'+dest;
  link.append(...card.childNodes);
  card.append(link);
-});
-document.querySelectorAll('.flags').forEach(group=>{
- const count=group.querySelectorAll('div:has(.pass):not(:has(span:not(.pass)))').length;
- if(!count)return;
- const button=document.createElement('button');
- button.className='mobile-control';
- function toggle(all){
-   group.classList.toggle('all',all);
-   button.textContent=(all?'Hide':'Show')+' '+count+' passing QC checks';
-   button.setAttribute('aria-expanded',String(all));
- }
- toggle(false);button.onclick=()=>toggle(!group.classList.contains('all'));group.after(button);
 });
 document.querySelectorAll('.plots>figure:not(.diagnostic),.plots>figure:has(.slice)').forEach(fig=>{
  const heading=fig.querySelector('h3');
@@ -484,28 +494,39 @@ if(window.ResizeObserver){
  });
  document.querySelectorAll('.panel figure svg,#sites .profile svg,#sites-motifconv svg').forEach(svg=>observer.observe(svg));
 }
-function syncMapping(){
- const sub=document.getElementById('mapping-tabs');
- const inside=!!sub.querySelector('[aria-current]');
- sub.hidden=!inside;
- document.querySelector('#steps a[href="#mapping"]').classList.toggle('section',inside);
+const sections=Array.from(document.querySelectorAll('main>.panel'));
+const toc=document.getElementById('steps');
+const links=Array.from(toc.querySelectorAll('a'));
+let activeSection=null;
+function markSection(){
+ const top=toc.getBoundingClientRect().bottom+16;
+ const current=sections.filter(p=>p.getBoundingClientRect().top<=top).pop()||sections[0];
+ if(!current||current===activeSection)return;
+ activeSection=current;
+ links.forEach(a=>{
+  if(a.hash==='#'+current.id){
+   a.setAttribute('aria-current','location');
+   if(a.offsetLeft<toc.scrollLeft||a.offsetLeft+a.offsetWidth>toc.scrollLeft+toc.clientWidth)
+    toc.scrollLeft=a.offsetLeft-12;
+  }else a.removeAttribute('aria-current');
+ });
 }
-window.addEventListener('hashchange',syncMapping);syncMapping();
+window.addEventListener('scroll',markSection,{passive:true});
+window.addEventListener('resize',markSection);
+window.addEventListener('load',markSection);
+markSection();
 </script>"""
 
 
 def navigation(online=False):
-    def links(items):
-        return "".join(
-            f'<a href="#{k}">{v}</a>'
-            for k, v in items.items()
-            if online or k != "length"
-        )
-
-    return (
-        f'<nav id="steps" aria-label="Analysis">{links(MAIN)}</nav>'
-        f'<nav id="mapping-tabs" aria-label="Mapping details" hidden>{links(SUB)}</nav>'
+    items = {**MAIN, **SUB, "mapping": MAIN["mapping"]}
+    order = ("summary", "trim", "mapping", "length", "unmapped", "rna", "sites")
+    links = "".join(
+        f'<a href="#{key}">{items[key]}</a>'
+        for key in order
+        if online or key != "length"
     )
+    return f'<nav id="steps" aria-label="Analysis">{links}</nav>'
 
 
 def gallery(html, length):
@@ -519,6 +540,20 @@ def gallery(html, length):
     }
     if panels.keys() != (MAIN.keys() | {"unmapped"}):
         raise ValueError("Unexpected report sections")
+    if "function showPage()" in html:
+        # Archived reports use the original tab controller.
+        before = html.split("<main>", 1)[0]
+        before = before.replace(
+            '<a href="#unmapped">',
+            '<a href="#length">By length</a><a href="#unmapped">',
+            1,
+        )
+    else:
+        length = length.replace(
+            'class="panel" hidden>',
+            'class="panel"><h2 class="chapter">By length</h2>',
+            1,
+        )
     panels["length"] = length
     order = ("summary", "trim", "mapping", "length", "unmapped", "rna", "sites")
     body = "".join(panels[k] for k in order)
