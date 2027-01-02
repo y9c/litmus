@@ -57,10 +57,9 @@ def profile(annotations, selected, minimum):
     return bins
 
 
-def draw(bins, minimum, adaptive):
+def draw(bins, minimum):
     hit, total = map(sum, zip(*bins))
-    cohort = "Adaptive calls" if adaptive else "q ≤ 0.05"
-    title = f"{cohort} per 100 covered sites"
+    title = "Calls per 100 covered sites"
     out = [f'<section id="metagene" class="site-rate"><h2>{title}</h2>']
     if not total:
         return (
@@ -115,5 +114,4 @@ def render(annotation, selected, audit):
     return draw(
         profile(annotation, selected, minimum),
         minimum,
-        Path(selected).name == "filtered.adaptive.tsv",
     )

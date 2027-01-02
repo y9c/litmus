@@ -19,6 +19,8 @@ export PATH="$(dirname "${python[0]}"):$PATH"
 "$python" ../tests/release/score.py mixed | diff - <(grep -P '^mixed\t' ../tests/release/expected.tsv)
 test -s report.html && test -s genome/sim.bam && test -s genome/sim.bam.bai
 
+set -x
+trap 'tail -40 litmus_LOG* 2>/dev/null || true' ERR
 # A missing final report should not invalidate any completed upstream job.
 stat -c '%n %y %i' genome/sim.bam genome/sim.bam.bai report_sites/filtered.tsv \
   report_sites/sites.html report_reads/*.html > ../upstream.before
@@ -29,4 +31,5 @@ cd results
 stat -c '%n %y %i' genome/sim.bam genome/sim.bam.bai report_sites/filtered.tsv \
   report_sites/sites.html report_reads/*.html | diff - ../upstream.before
 test -s report.html
+grep -oE '<section id="sites-[^>]*>' report.html
 grep -q 'class="site-rate"' report.html

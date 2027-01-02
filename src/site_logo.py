@@ -3,7 +3,6 @@
 import csv
 import math
 from collections import Counter
-from pathlib import Path
 
 if __package__:
     from .report_html import logo_letter, _LOGO_COLORS
@@ -34,13 +33,7 @@ def site_logo(path, base, sources):
             for counter, letter in zip(positions, window):
                 counter[letter] += 1
     n = sum(calls.values())
-    cohort = {
-        "filtered.adaptive.tsv": "Adaptive calls",
-        "filtered.q05.tsv": "q ≤ 0.05",
-    }.get(Path(path).name, "Filtered candidates")
-    parts = [
-        f'<section id="logo"><h2>Sequence context · {cohort} · {total:,} sites</h2>'
-    ]
+    parts = [f'<section id="logo"><h2>Sequence logo · {total:,} called sites</h2>']
     if n < 20:
         parts.append(
             f"<p>{n:,} complete windows. Sequence logo requires at least 20.</p>"
@@ -88,8 +81,8 @@ def site_logo(path, base, sources):
         return "".join(parts)
     parts.append('<section class="motif-matrices">')
     for rates, title in [
-        (True, "All covered sites · unconverted"),
-        (False, f"{cohort} · sites by motif"),
+        (True, "Unconverted fraction · all covered sites"),
+        (False, "Called sites by motif"),
     ]:
         parts.append(
             f'<div><h2>{title}</h2><div class="motif-cells"><strong>−1 / +1</strong>'

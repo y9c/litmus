@@ -352,6 +352,6 @@ def test_profile_connects_boundaries_but_breaks_at_empty_bins():
     from src.site_profile import draw
     bins = [(1, 100)] * 45
     stroke = 'stroke="#00776c" stroke-width="2"'
-    assert draw(bins, 10, True).count(stroke) == 44
+    assert draw(bins, 10).count(stroke) == 44
     bins[5] = (0, 0)
-    assert draw(bins, 10, True).count(stroke) == 42
+    assert draw(bins, 10).count(stroke) == 42

@@ -14,6 +14,7 @@ SUB = {
 }
 
 STYLE = """<style>
+header .layout-kind{font-size:11px;letter-spacing:.02em;color:#006d65;background:#e7f5f2;padding:3px 7px;border-radius:4px;vertical-align:middle;display:inline-block}
 #steps a.section{border-color:var(--accent);color:var(--accent)}
 #steps,#mapping-tabs{display:flex}
 #mapping-tabs{background:#eff6f6;gap:18px;position:static;border:0}
@@ -226,6 +227,10 @@ main .panel h2.chapter{font-size:18px!important;color:var(--accent);margin:0;pad
 @media(max-width:719px){
  #steps{gap:15px}
  .mate-pair{gap:6px}
+ .mate-pair figcaption{font-size:10.5px;gap:2px 6px}
+ .mate-pair figcaption span{margin:0}
+ .mate-pair figure h3{min-height:2.1em}
+ #steps{scrollbar-width:thin}
  .mate-pair figure h3{font-size:11px!important}
  .mate-pair figure svg text{font-size:17px}
  #trim .flags,#unmapped .flags{grid-template-columns:1fr}

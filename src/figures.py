@@ -13,6 +13,7 @@ if __package__:
 else:
     from diagnostics import cycle_plot, duplication, quality
 
+BASE_COLORS = {"G": "#c65718", "A": "#365eaa", "C": "#864797", "T": "#2b8a3e", "U": "#2b8a3e"}
 COLORS = ["#00796e", "#476cae", "#c06d33", "#85599a", "#7a8537", "#455665"]
 
 
@@ -71,7 +72,7 @@ def chart(title, series, unit="", ceiling=0, shade=False):
     legend = []
     hover = {}
     for i, (key, values) in enumerate(series):
-        color = COLORS[i % len(COLORS)]
+        color = BASE_COLORS.get(key, COLORS[i % len(COLORS)])
         for x, y in values:
             hover.setdefault(x, []).append(f"{key} {y:,.4g}")
         points = " ".join(f"{pos(x):.1f},{height(y):.1f}" for x, y in values)
@@ -163,9 +164,13 @@ def mate_grid(series):
     return '<div class="mate-grid">' + "".join(blocks) + "</div>" if blocks else ""
 
 
+def read_ends(run):
+    return ("R1", "R2") if run.startswith("PE/") else ("R1",)
+
+
 def read_plots(root, run, kind):
     ends = {}
-    for end in ("R1", "R2"):
+    for end in read_ends(run):
         modules = profile(
             root / kind / (Path(run).name + "_" + end) / "fastqc_data.txt"
         )
@@ -280,7 +285,7 @@ def read_plots(root, run, kind):
         + "</div>"
     )
     if run.startswith("PE/"):
-        for end in ("R1", "R2"):
+        for end in read_ends(run):
             if end not in ends:
                 flags += f'<p class="note">{end} · No QC profile available</p>'
     return plots, flags
@@ -354,7 +359,7 @@ def figures(root, runs):
             bases = metadata.get("basepair_counts") or {}
             counts = metadata["read_counts"]
             means = []
-            for i in (1, 2):
+            for i in range(1, len(read_ends(run)) + 1):
                 for key in ("input", "output"):
                     n = bases.get(f"{key}_read{i}")
                     if n is not None and counts.get(key):
@@ -367,7 +372,7 @@ def figures(root, runs):
         charts, flags = read_plots(qc, run, "unmapped")
         if charts:
             paired_qc = {}
-            for end in ("R1", "R2"):
+            for end in read_ends(run):
                 profiles = [
                     profile(
                         qc / step / (Path(run).name + "_" + end) / "fastqc_data.txt"

@@ -525,11 +525,11 @@ def render(root, base, runs, bodies, styles, script, stamp):
             if i in (1, 2):
                 # Older archived QC sections predate the plot markers.
                 panels[i] = re.sub(
-                    r'<!--qc-plots-->.*?<!--/qc-plots-->|'
-                    r'<h3[^>]*>(?:Per base sequence quality|Per sequence quality scores|'
-                    r'Per sequence GC content|Per base sequence content|Adapter Content)</h3>'
+                    r"<!--qc-plots-->.*?<!--/qc-plots-->|"
+                    r"<h3[^>]*>(?:Per base sequence quality|Per sequence quality scores|"
+                    r"Per sequence GC content|Per base sequence content|Adapter Content)</h3>"
                     r'<div class="svgwrap"><div style="overflow-x:auto"><svg[^<]*>.*?</svg>'
-                    r'(?:(?!</section>|<h3|<table).)*?</div></div></div>',
+                    r"(?:(?!</section>|<h3|<table).)*?</div></div></div>",
                     "",
                     panels[i],
                     flags=re.DOTALL,
@@ -586,8 +586,19 @@ def render(root, base, runs, bodies, styles, script, stamp):
         + site_charts(root)
         + panels[4]
     )
+    layouts = {run.split("/")[0] for run in runs}
+    layout = (
+        {"SE": "Single-end", "PE": "Paired-end"}.get(next(iter(layouts)), "Mixed")
+        if len(layouts) == 1
+        else "Mixed"
+    )
+    note = (
+        "Mapping includes mask hits. Target counts use single reads."
+        if layouts == {"SE"}
+        else "Mapping includes mask hits and R2-only pairs. Target counts use R1 or single reads."
+    )
     panels[3] = (
-        '<p class="note">Mapping includes mask hits and R2-only pairs. Target counts use R1 or single reads. Deduplication logs count reads.</p>'
+        f'<p class="note">{note} Deduplication logs count reads.</p>'
         + supplemental.get("mapping", "")
         + panels[3]
     )
@@ -614,6 +625,6 @@ def render(root, base, runs, bodies, styles, script, stamp):
         )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>LITMUS · Sequencing report</title>
-<style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><b>LITMUS</b>Sequencing report</h1>
+<style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><b>LITMUS</b>Sequencing report <span class="layout-kind">{layout}</span></h1>
 <div class="meta">Report v{escape(version)} &nbsp; · &nbsp; {stamp}</div></header>
 {report_nav.navigation(resources=bool(supplemental.get("resources")))}<main>{"".join(content)}</main>{script}{NAV}{report_nav.SCRIPT}</body></html>"""

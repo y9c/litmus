@@ -86,6 +86,9 @@ def test_overview(tmp_path):
         "report_sites/filtered.tsv.audit.json",
         '{"eligible":30,"depth":21,"fraction":2,"kept":0,"min_depth":10,"min_ratio":0.1}',
     )
+    # An archived R2 profile left in the directory cannot turn SE into PE.
+    write("internal_files/qc/trimmed/s_R2/fastqc_data.txt",
+          ">>Sequence Length Distribution\tpass\n#Length\tCount\n25\t2\n>>END_MODULE\n")
     page = render(root, "C", {"SE/s": "s"}, [""] * 5, "", "", "test")
     assert "Candidate screen" in page and "Cycle 26" in page
     assert page.count('class="panel"') == 6
@@ -99,6 +102,8 @@ def test_overview(tmp_path):
     )
     assert "25.00%" in length and "75.00%" in length
     assert "Sequencing report" in page
+    assert "Single-end" in page and "R2" not in page
+    assert "HQ pairs" not in page and 'class="mate-pair"' not in page
     assert retention([10, 8, 6, 6, 5]) and not retention([0] * 5)
     from collections import Counter
 
