@@ -345,13 +345,11 @@ def expression(root, sample):
 
 def figures(root, runs):
     qc = root / "internal_files/qc"
-    main, trim, unmap, rna = [], [], [], []
+    trim, unmap, rna = [], [], []
     for run, sample in runs.items():
         charts, flags = read_plots(qc, run, "trimmed")
         label = escape(Path(run).name)
-        insert = fragment(qc, sample) if run.startswith("PE/") else ""
         if charts:
-            main.append((label, group(charts[0], charts[1], insert or charts[2])))
             metadata = json.loads((qc / "trimming" / (run + "_mqc.tsv")).read_text())
             bases = metadata.get("basepair_counts") or {}
             counts = metadata["read_counts"]
@@ -432,25 +430,7 @@ def figures(root, runs):
         )
         if plots:
             rna.append(f"<h2>{escape(sample)}</h2>" + plots)
-    head = ""
-    if main:
-        select = (
-            '<select aria-label="Run" onchange="this.parentElement.querySelectorAll(\'.runplot\').forEach((el,i)=>el.hidden=i!==this.selectedIndex)">'
-            + "".join(f"<option>{k}</option>" for k, _ in main)
-            + "</select>"
-            if len(main) > 1
-            else ""
-        )
-        head = (
-            "<div>"
-            + select
-            + "".join(
-                f'<div class="runplot"{" hidden" if i else ""}>{body}</div>'
-                for i, (_, body) in enumerate(main)
-            )
-            + "</div>"
-        )
-    return head, "".join(trim), "".join(unmap), "".join(rna)
+    return "".join(trim), "".join(unmap), "".join(rna)
 
 
 def site_charts(root):

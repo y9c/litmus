@@ -174,18 +174,6 @@ details[open]>summary.flat:before{content:"Hide "}
  #sites .site-numbers span{padding:3px 6px}
  #sites .switches button,summary.flat{padding:5px 8px}
 }
-@media screen and (min-width:1040px){
- #sites .plots.balanced{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px;margin:12px 0 16px}
- #sites .balanced>article{grid-column:1;grid-row:2}
- #sites .balanced>figure{grid-row:1/3;padding-top:6px;display:grid;grid-template-rows:auto 1fr auto}
- #sites .balanced>div{border-top:1px solid var(--line);padding-top:6px}
- #sites .balanced figcaption{min-height:32px}
- #sites .balanced>figure svg{max-height:184px;margin:auto 0}
- #sites .balanced h2,#sites .balanced h3{margin:0;padding:4px 0 6px;border:none}
- #sites .balanced .meter{grid-template-columns:minmax(94px,39%) 1fr 60px;line-height:1.55}
- #sites .balanced>div>small{display:block;line-height:1.35;margin-top:4px}
- #sites .profile{margin:12px 0 16px;gap:24px}
-}
 @media screen and (max-width:1039px){
  :root{--chart-title:13px;--chart-label:10px}
  #sites .profile{gap:5px}
@@ -260,6 +248,43 @@ main .panel h2.chapter{font-size:18px!important;color:var(--accent);margin:0;pad
 }
 @media(max-width:359px){.mate-pair{grid-template-columns:1fr}}
 @media print{#steps{display:none}.mate-pair{break-inside:avoid}}
+.mapping-plots,.candidate-plots,.site-lead,.resource-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;align-items:start}
+.site-lead,.resource-grid{grid-template-columns:minmax(240px,1fr) minmax(0,2fr)}
+.site-lead .candidate-plots{grid-column:1/-1}
+.site-lead>.model-note,.site-lead>:only-child{grid-column:1/-1}
+.site-lead>figure:has(+.candidate-plots){grid-column:1/-1;max-width:410px}
+.site-lead>figure svg{max-height:138px}
+.site-lead>article{align-self:center}
+.resource-grid figure{align-self:center}
+.resource-grid article,.mapping-plots>*{min-width:0}
+#summary+.panel{margin-top:12px}
+@media(min-width:600px) and (max-width:959px){
+ .resource-grid{grid-template-columns:35% minmax(0,1fr);gap:10px}
+ .job-heading input{margin:0}
+ .job-scroll td:first-child{max-width:20vw}
+ .mapping-plots,.candidate-plots{gap:8px}
+ .site-lead{grid-template-columns:40% minmax(0,1fr);gap:10px}
+ .site-lead .candidate-plots{grid-column:1/-1}
+ .site-lead table :is(td,th){padding-inline:3px}
+}
+@media(min-width:600px) and (max-width:719px){
+ #summary .stats{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+ #summary .stats>div{grid-column:auto}
+ #summary .stats strong{font-size:18px}
+ #summary .stats span{font-size:11px}
+ #steps{gap:12px;padding-inline:10px}
+ #steps a{font-size:12px}
+ :is(#trim,#unmapped,#rna,#sites) .plots:not(:has(>:only-child)){grid-template-columns:repeat(2,minmax(0,1fr))}
+ :is(#trim,#unmapped,#rna,#sites) .plots>figure:not(.wide){grid-column:auto}
+ .plots>figure:not(.wide) svg text{font-size:13px}
+}
+@media(max-width:599px){
+ .site-lead,.resource-grid{grid-template-columns:1fr}
+ .mapping-plots,.candidate-plots{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .mapping-plots article,.candidate-plots>:last-child:nth-child(odd){grid-column:1/-1}
+ .resource-grid figure svg{max-height:140px}
+}
+@media(max-width:359px){.mapping-plots,.candidate-plots{grid-template-columns:1fr}}
 </style>"""
 
 SCRIPT = """<script>
@@ -432,17 +457,6 @@ document.querySelectorAll('.panel table').forEach(table=>{
  const wrap=document.createElement('div');
  wrap.className='table-window';table.before(wrap);wrap.append(table);
 });
-const sitePlots=sites?.querySelectorAll(':scope>.plots');
-if(sitePlots?.length===2 && sitePlots[0].children.length===3 && sitePlots[1].children.length===2){
- const first=sitePlots[0],second=sitePlots[1],pair=Array.from(second.children);
- const wideScreen=matchMedia('screen and (min-width:1040px)');
- function pack(){
-   first.classList.toggle('balanced',wideScreen.matches);
-   (wideScreen.matches?first:second).append(...pair);
-   second.hidden=wideScreen.matches;
- }
- wideScreen.addEventListener('change',pack);pack();
-}
 const seqLogo=document.querySelector('#sites-logo svg');
 if(seqLogo){
  const box=seqLogo.viewBox.baseVal;
@@ -518,9 +532,12 @@ markSection();
 </script>"""
 
 
-def navigation(online=False):
+def navigation(online=False, resources=False):
     items = {**MAIN, **SUB, "mapping": MAIN["mapping"]}
     order = ("summary", "trim", "mapping", "length", "unmapped", "rna", "sites")
+    if resources:
+        items["resources"] = "Resources"
+        order += ("resources",)
     links = "".join(
         f'<a href="#{key}">{items[key]}</a>'
         for key in order
@@ -533,12 +550,13 @@ def gallery(html, length):
     # Released SIFs may contain the previous flat navigation.
     before, rest = html.split("<main>", 1)
     body, after = rest.split("</main>", 1)
-    before = before[: before.index("<nav")] + navigation(True)
+    resources = 'id="resources"' in body
+    before = before[: before.index("<nav")] + navigation(True, resources)
     panels = {
         item.split('"', 1)[0]: '<div class="panel" id="' + item
         for item in body.split('<div class="panel" id="')[1:]
     }
-    if panels.keys() != (MAIN.keys() | {"unmapped"}):
+    if panels.keys() - {"resources"} != (MAIN.keys() | {"unmapped"}):
         raise ValueError("Unexpected report sections")
     if "function showPage()" in html:
         # Archived reports use the original tab controller.
@@ -556,7 +574,7 @@ def gallery(html, length):
         )
     panels["length"] = length
     order = ("summary", "trim", "mapping", "length", "unmapped", "rna", "sites")
-    body = "".join(panels[k] for k in order)
+    body = "".join(panels[k] for k in order) + panels.get("resources", "")
     if 'id="steps"' not in html:
         before = before.replace("</head>", STYLE + "</head>", 1)
         after = after.replace("</body>", SCRIPT + "</body>", 1)

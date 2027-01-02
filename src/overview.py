@@ -61,15 +61,25 @@ def qc_rate(value):
     return percent(rate, 1) if math.isfinite(rate) else "—"
 
 
-def bars(title, values, total, color=""):
-    items = []
-    for name, n in values:
-        scale = 100 * n / total if total else 0
-        items.append(
-            f'<div class="meter"><span>{escape(name)}</span><i><b style="width:{scale:.4f}%"></b></i>'
-            f'<small title="{n:,}">{percent(n, total)}</small></div>'
+def screen_plot(values):
+    """Counts on a shared log1p scale, including zero."""
+    peak = max((n for _, n in values), default=0)
+    points = []
+    labels = []
+    for i, (label, n) in enumerate(values):
+        x = 124 + 146 * math.log1p(n) / (math.log1p(peak) or 1)
+        y = 14 + 22 * i
+        points.append(f"{x:.2f},{y}")
+        labels.append(
+            f'<text x="1" y="{y + 4}">{escape(label)}</text>'
+            f'<path d="M124 {y}H270" stroke="#dae6ec"/>'
+            f'<circle cx="{x:.2f}" cy="{y}" r="4" fill="#00796e"/>'
+            f'<text x="353" y="{y + 4}" text-anchor="end">{n:,}</text>'
         )
-    return f'<article class="{color}"><h2>{title}</h2>{"".join(items)}</article>'
+    return f"""<figure class="diagnostic"><h3>Candidate screen · loci</h3>
+<svg role="img" aria-label="Locus count per filter" viewBox="0 0 356 {22 * len(values) + 6}">
+<polyline points="{" ".join(points)}" stroke="#00796e" stroke-width="1.6" fill="none"/>
+{"".join(labels)}</svg><figcaption>log(1 + count) · union across libraries · BH per library</figcaption></figure>"""
 
 
 def resource_panel(jobs):
@@ -115,7 +125,7 @@ def resource_panel(jobs):
 <p class="note">Recorded jobs in this output directory, longest first. Mean cores = CPU seconds / elapsed seconds. Shading scales to each column maximum. Jobs may overlap. Missing values are shown as —.</p></article>"""
 
 
-def build(root, base, runs, summary="", panels=None):
+def build(root, base, runs, panels=None):
     internal = root / "internal_files"
     stats = internal / "stats"
     clean = mapped = raw = target = retained = 0
@@ -172,6 +182,7 @@ def build(root, base, runs, summary="", panels=None):
     hist, motifs = Counter(), Counter()
     grid = Counter()
     calls = 0
+    examples = []
     support, coverage, evidence = Counter(), Counter(), Counter()
     filtered = root / "report_sites/filtered.tsv"
     if not filtered.exists():
@@ -198,6 +209,9 @@ def build(root, base, runs, summary="", panels=None):
                 for sample in site_samples
             ]
             motif_idx = header.index("Motif3") if "Motif3" in header else None
+            location = [
+                header.index(k) for k in ("Chrom", "Pos", "Strand") if k in header
+            ]
             for row in data:
                 if not row:
                     continue
@@ -216,9 +230,15 @@ def build(root, base, runs, summary="", panels=None):
                 hist[min(depth, 1000)] += 1
                 if depth and 0 <= unconverted <= depth:
                     grid[band, min(9, 10 * unconverted // depth)] += 1
-                motifs[
-                    (row[motif_idx] if motif_idx is not None else "") or "Unknown"
-                ] += 1
+                motif = (row[motif_idx] if motif_idx is not None else "") or "Unknown"
+                motifs[motif] += 1
+                if calls <= 8:
+                    locus = " · ".join(escape(row[i]) for i in location) or "—"
+                    examples.append(
+                        f"<tr><td>{locus}</td><td>{escape(motif)}</td>"
+                        f"<td>{depth:,}</td><td>{unconverted:,}</td>"
+                        f"<td>{percent(unconverted, depth)}</td></tr>"
+                    )
     if header and site_samples:
         result_names = site_samples
     else:
@@ -228,7 +248,6 @@ def build(root, base, runs, summary="", panels=None):
         for s in result_names
     )
     qc = []
-    bam_plots = []
     for name in samples:
         f = internal / "qc/rnaseq" / (name + ".metrics.tsv")
         if not f.exists():
@@ -237,19 +256,6 @@ def build(root, base, runs, summary="", panels=None):
             metrics = dict(
                 r[:2] for r in csv.reader(stream, delimiter="\t") if len(r) >= 2
             )
-        fields = [
-            ("High quality", "High Quality Rate"),
-            ("Exonic", "Exonic Rate"),
-            ("Intronic", "Intronic Rate"),
-            ("Intergenic", "Intergenic Rate"),
-            ("Mismatch", "Base Mismatch"),
-        ]
-        values = []
-        for label, key in fields:
-            if qc_rate(metrics.get(key)) != "—":
-                values.append((label, float(metrics[key])))
-        if values:
-            bam_plots.append(bars("Genome BAM · " + escape(name), values, 1, "blue"))
         qc.append(
             "<tr><td>"
             + escape(metrics.get("Sample", f.stem))
@@ -323,39 +329,65 @@ def build(root, base, runs, summary="", panels=None):
     )
     flow = retention([raw, clean, mapped, target, retained])
     layer = assignment(layers, clean, mapped)
-    dist = depth_curve(hist)
-    motif = flanks(motifs) or bars("Top candidate motifs", motifs.most_common(5), calls)
     perf = resource_panel(stages)
-    rates = "".join(
-        f'<div class="meter" title="{m:,} / {n:,}"><span>{escape(r)}</span><i><b style="width:{100 * m / n if n else 0}%"></b></i><small>{percent(m, n)}</small></div>'
-        for r, n, m in mapping_rows
-    )
-
-    mapping_panel = f"<article><h2>Mapping · by run</h2>{rates}</article>"
-    extra = evidence_grid(grid)
-    timing = footprint([job[:3] for job in stages])
-    if panels is not None:
-        panels["mapping"] = (
-            '<div class="plots">' + "".join(outcomes) + mapping_panel + "</div>"
+    sample_table = f"""<article><h2>Filtered candidates by sample</h2>
+<table><thead><tr><th>Sample</th><th>Covered loci</th><th>Depth</th><th>Unconverted</th><th>Fraction</th></tr></thead><tbody>{results}</tbody></table></article>"""
+    candidate_summary = ""
+    if 0 < calls <= 8:
+        candidate_summary = f"""<article><h2>Filtered loci · pooled across samples</h2>
+<table><thead><tr><th>Locus</th><th>Motif</th><th>Depth</th><th>Unconverted</th><th>Fraction</th></tr></thead><tbody>{"".join(examples)}</tbody></table></article>"""
+    elif calls:
+        candidate_summary = (
+            '<div class="candidate-plots">'
+            + depth_curve(hist)
+            + flanks(motifs)
+            + evidence_grid(grid)
+            + "</div>"
         )
-        panels["sites"] = evidence_grid(grid)
-        panels["bam"] = "".join(bam_plots)
+    if len(result_names) > 1 or not 0 < calls <= 8:
+        candidate_summary += sample_table
+    if panels is not None:
+        run_table = ""
+        if len(mapping_rows) > 1:
+            records = "".join(
+                f"<tr><td>{escape(r)}</td><td>{n:,}</td><td>{m:,}</td><td>{percent(m, n)}</td></tr>"
+                for r, n, m in mapping_rows
+            )
+            run_table = f"<article><table><thead><tr><th>Run</th><th>Trimmed</th><th>Mapped</th><th>Rate</th></tr></thead><tbody>{records}</tbody></table></article>"
+        panels["mapping"] = (
+            '<div class="mapping-plots">'
+            + flow
+            + layer
+            + "".join(outcomes)
+            + "</div>"
+            + run_table
+        )
+        panels["sites"] = candidate_summary
+        panels["bam"] = (
+            (
+                "<article><table><thead><tr><th>Sample</th><th>High quality</th><th>Exonic</th><th>Intronic</th><th>Intergenic</th><th>Mismatch</th></tr></thead><tbody>"
+                + "".join(qc)
+                + "</tbody></table></article>"
+            )
+            if qc
+            else ""
+        )
+        if stages:
+            panels["resources"] = (
+                '<div class="resource-grid">'
+                + footprint([job[:3] for job in stages])
+                + perf
+                + "</div>"
+            )
     if not calls:
         checks.append(
             "No candidates passed. Check covered sites and depth in Sites &amp; motifs."
         )
     notices = "".join(f'<p class="note warn">{msg}</p>' for msg in checks)
     return f"""<div class="context">{escape(assay)} &nbsp; / &nbsp; {escape(", ".join(samples))} &nbsp; · &nbsp; {pipeline}</div>
-<div class="stats">{header}</div>{notices}{summary}
-<div class="plots">{flow}{layer}{timing}{dist}{motif}{extra}</div>
-<p class="note">Mapping includes mask layers and uses trimmed input. Target retention uses deduplicated transcript and genome R1 or single reads per raw input. Inserts require both mates in one exon.</p>
-<h2>Sample results</h2>
-
-<p>{" · ".join(f"{k} {d}" for k, _, d in cards)}</p>
-<article><table><thead><tr><th>Sample</th><th>Covered candidates</th><th>Total depth</th><th>Unconverted</th><th>Unconverted / depth</th></tr></thead><tbody>{results}</tbody></table></article>
-<p class="note">Filtered candidates only. The pooled unconverted fraction is conditional on site selection and does not estimate global modification abundance. Motifs show counts without background correction.</p>
-<article><h2>Genome BAM · QC</h2><table><thead><tr><th>Sample</th><th>High quality</th><th>Exonic</th><th>Intronic</th><th>Intergenic</th><th>Mismatch</th></tr></thead><tbody>{"".join(qc)}</tbody></table></article>
-{perf}"""
+<div class="stats">{header}</div>{notices}""" + (
+        candidate_summary if panels is None else ""
+    )
 
 
 STYLE = """
@@ -483,16 +515,19 @@ def render(root, base, runs, bodies, styles, script, stamp):
     version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
     if len(bodies) != 5:
         raise ValueError("Expected five report sections")
-    summary, trim, unmapped, rna = figures(root, runs)
+    trim, unmapped, rna = figures(root, runs)
     supplemental = {}
-    panels = [build(root, base, runs, summary, supplemental), *bodies]
+    panels = [build(root, base, runs, supplemental), *bodies]
     for i, plots in [(1, trim), (2, unmapped), (5, rna)]:
         if plots:
             # Preserve the raw overview and sequence tables. The same QC
             # curves are already drawn above with both mates aligned.
             if i in (1, 2):
                 panels[i] = re.sub(
-                    r"<!--qc-plots-->.*?<!--/qc-plots-->", "", panels[i], flags=re.DOTALL
+                    r"<!--qc-plots-->.*?<!--/qc-plots-->",
+                    "",
+                    panels[i],
+                    flags=re.DOTALL,
                 )
             panels[i] = plots + panels[i]
     diagnostics = []
@@ -510,11 +545,11 @@ def render(root, base, runs, bodies, styles, script, stamp):
                 f" · {a.get('bh_by_library', {}).get(name, 0):,} calls at q ≤ 0.05"
             )
         if profiles:
-            diagnostics.append("<div>" + "<br>".join(profiles) + "</div>")
+            diagnostics.append(
+                '<div class="model-note">' + "<br>".join(profiles) + "</div>"
+            )
         diagnostics.append(
-            "<div>"
-            + bars(
-                "Candidate screen · eligible loci",
+            screen_plot(
                 [
                     ("Eligible", a["eligible"]),
                     (f"Depth >{a['min_depth']}", a["depth"]),
@@ -531,42 +566,24 @@ def render(root, base, runs, bodies, styles, script, stamp):
                         else []
                     ),
                 ],
-                a["eligible"],
-                "blue",
             )
-            + "<small>Counts are unions across libraries. BH correction is per library over depth-eligible loci. Model-based estimates depend on the fitted background.</small></div>"
         )
-    diagnostics.append(supplemental.get("sites", ""))
-    for row in rows(root / "internal_files/stats/mqc/sites/site_summary_mqc.tsv"):
-        if "Plus sites" in row and row["Sample"] in runs.values():
-            diagnostics.append(
-                bars(
-                    escape(row["Sample"]) + " · before filtering",
-                    [
-                        ("Plus strand", int(row["Plus sites"])),
-                        ("Minus strand", int(row["Minus sites"])),
-                        ("Depth ≥10×", int(row["Sites at least 10x"])),
-                    ],
-                    int(row["Total Sites"]),
-                )
-            )
     panels[4] = (
-        '<div class="plots">'
+        '<div class="site-lead">'
         + "".join(diagnostics)
+        + supplemental.get("sites", "")
         + "</div>"
         + site_charts(root)
         + panels[4]
     )
     panels[3] = (
-        '<p class="note">Sample counts use one R1 or single read per fragment. Deduplication logs count individual reads. Mapping summaries include pairs with only R2 retained.</p>'
+        '<p class="note">Mapping includes mask hits and R2-only pairs. Target counts use R1 or single reads. Deduplication logs count reads.</p>'
         + supplemental.get("mapping", "")
         + panels[3]
     )
     panels[-1] = (
-        '<p class="note">Metrics apply to the final genomic BAM. Mapping rates here exclude reads discarded upstream.</p>'
-        + '<div class="plots">'
+        '<p class="note">Final genomic BAM · upstream discards excluded.</p>'
         + supplemental.get("bam", "")
-        + "</div>"
         + panels[-1]
     )
     content = []
@@ -579,8 +596,14 @@ def render(root, base, runs, bodies, styles, script, stamp):
         title = report_nav.MAIN.get(key) or report_nav.SUB[key]
         heading = f'<h2 class="chapter">{title}</h2>' if i else ""
         content.append(f'<div class="panel" id="{key}">{heading}{body}</div>')
+    if supplemental.get("resources"):
+        content.append(
+            '<div class="panel" id="resources"><h2 class="chapter">Resources</h2>'
+            + supplemental["resources"]
+            + "</div>"
+        )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>LITMUS · Sequencing report</title>
 <style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><b>LITMUS</b>Sequencing report</h1>
 <div class="meta">Report v{escape(version)} &nbsp; · &nbsp; {stamp}</div></header>
-{report_nav.navigation()}<main>{"".join(content)}</main>{script}{NAV}{report_nav.SCRIPT}</body></html>"""
+{report_nav.navigation(resources=bool(supplemental.get("resources")))}<main>{"".join(content)}</main>{script}{NAV}{report_nav.SCRIPT}</body></html>"""
