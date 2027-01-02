@@ -167,11 +167,16 @@ RUN chmod +x ${PIPELINE_HOME}/entrypoint && \
     find /usr/local/lib /opt -type d -name __pycache__ -prune -exec rm -rf {} + && \
     python -c 'import sys; print(sys.version); assert sys.version_info[:2] == tuple(map(int, sys.argv[1].split(".")))' "$PYTHON_VERSION_FOR_APP" && \
     python -c 'import pulp; assert pulp.PULP_CBC_CMD(msg=False).available()'
-# Exercise installed tools on synthetic data without shipping test files.
+# Cache only modules imported by the workflow and integration tests. The SIF
+# remains read-only at runtime and does not need a writable cache on the host.
 RUN --mount=type=bind,source=config.yaml,target=/pipeline/config.yaml \
     --mount=type=bind,source=config_ecoli.yaml,target=/pipeline/config_ecoli.yaml \
     --mount=type=bind,source=tests,target=/pipeline/tests \
-    python -m tests
+    unset PYTHONDONTWRITEBYTECODE && \
+    python -c 'import numpy, polars, pysam, snakemake' && \
+    snakemake --version && \
+    python -m tests && \
+    python -B -c 'from pathlib import Path; import numpy, polars, pysam, snakemake; assert all(Path(m.__cached__).is_file() for m in (numpy, polars, pysam, snakemake))'
 
 WORKDIR /workspace
 ENTRYPOINT ["/pipeline/entrypoint"]
