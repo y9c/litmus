@@ -14,7 +14,7 @@ Five examples show how the same workflow handles DNA and RNA, including both for
 
 ### Linux executable (preview)
 
-The [Linux build](https://github.com/y9c/litmus/actions/workflows/standalone.yml) produces a self-extracting executable for Ubuntu 24.04 on x86-64 with AVX2. Download the artifact from a successful run and unzip it. The executable includes Python, Snakemake and the analysis tools. It uses system Bash and tar and runs without Apptainer. Supply your own references and annotations in [config.yaml](config.yaml).
+The [Linux build](https://github.com/y9c/litmus/actions/workflows/standalone.yml) produces a self-extracting executable for Ubuntu 24.04 on x86-64 with AVX2. Download the artifact from a successful run and unzip it. The executable includes Python, Snakemake and the analysis tools. It uses system Bash, tar and xz and runs without Apptainer. Supply your own references and annotations in [config.yaml](config.yaml).
 
 ```bash
 sha256sum -c litmus.sha256

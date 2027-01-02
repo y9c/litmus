@@ -12,7 +12,7 @@ import (
 	"syscall"
 )
 
-//go:embed runtime.tar.gz
+//go:embed runtime.tar.xz
 var archive []byte
 var version, digest string
 
@@ -49,7 +49,7 @@ func unpack() (string, error) {
 	}
 	defer os.RemoveAll(tmp)
 	fmt.Fprintln(os.Stderr, "LITMUS is extracting its runtime to", base)
-	cmd := exec.Command("/usr/bin/tar", "-xzf", "-", "--no-same-owner", "-C", tmp)
+	cmd := exec.Command("/usr/bin/tar", "-xJf", "-", "--no-same-owner", "-C", tmp)
 	cmd.Stdin = bytes.NewReader(archive)
 	cmd.Stderr = os.Stderr
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
