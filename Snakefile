@@ -21,8 +21,6 @@ rule all:
         ],
         INTERNALDIR / "README.md",
         INTERNALDIR / "stats/ratio/probe.tsv" if has_layer("genes") else [],
-    benchmark:
-        BENCHDIR / "all.benchmark.txt"
 
 
 include: "workflow/references.smk"

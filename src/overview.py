@@ -492,7 +492,7 @@ function readPoint(el,x,y){
  probe.style.left=Math.max(4,Math.min(innerWidth-probe.offsetWidth-6,x+10))+'px';
  probe.style.top=(y>probe.offsetHeight+14?y-probe.offsetHeight-10:y+14)+'px';
 }
-document.querySelectorAll('figure svg').forEach(svg=>{
+document.querySelectorAll('figure svg,.site-rate svg,.site-bits svg').forEach(svg=>{
  const points=Array.from(svg.querySelectorAll('title'),title=>{
   const el=title.parentElement;el.dataset.tip=title.textContent;title.remove();return el;
  });
@@ -508,6 +508,13 @@ document.querySelectorAll('figure svg').forEach(svg=>{
  });
  svg.addEventListener('blur',hideProbe);
 });
+document.querySelectorAll('.motif-cells span[title]').forEach(cell=>{
+ cell.dataset.tip=cell.title;cell.setAttribute('aria-label',cell.title);cell.removeAttribute('title');
+ cell.tabIndex=0;
+ cell.addEventListener('focus',()=>{const r=cell.getBoundingClientRect();readPoint(cell,r.left,r.top)});
+ cell.addEventListener('blur',hideProbe);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideProbe()});
 document.addEventListener('pointermove',e=>{
  const el=e.target.closest('[data-tip]');
  if(el)readPoint(el,e.clientX,e.clientY);else if(!probe.hidden)hideProbe();
@@ -634,6 +641,6 @@ def render(root, base, runs, bodies, styles, script, stamp):
         )
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>LITMUS · Sequencing report</title>
-<style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><b>LITMUS</b>Sequencing report <span class="layout-kind">{layout}</span></h1>
+<style>{styles}{STYLE}</style>{report_nav.STYLE}</head><body><header><h1><svg class="mark" aria-hidden="true" viewBox="0 0 36 36"><g transform="rotate(24 18 18)"><rect x="11" y="1" width="14" height="10" rx="2" fill="#c56582"/><path fill="#9267a6" d="M11 12h14v10H11z"/><rect x="11" y="23" width="14" height="12" rx="2" fill="#4a74c1"/><path stroke="white" d="M11 5h5M11 9h3M11 15h5M11 19h3M11 26h5M11 30h3"/></g></svg><b>LITMUS</b>Sequencing report <span class="layout-kind">{layout}</span></h1>
 <div class="meta">Report v{escape(version)} &nbsp; · &nbsp; {stamp}</div></header>
 {report_nav.navigation(resources=bool(supplemental.get("resources")))}<main>{"".join(content)}</main>{script}{NAV}{report_nav.SCRIPT}</body></html>"""
