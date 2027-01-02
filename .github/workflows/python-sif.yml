@@ -1,0 +1,100 @@
+name: Compare SIF Python runtimes
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: PYTHON_VERSION_FOR_APP=${{ matrix.python }}
+          tags: local/litmus:ab
+          outputs: type=docker,dest=/tmp/image.tar
+          cache-from: type=gha
+      - name: Install Apptainer
+        run: |
+          curl -fsSL --retry 3 https://github.com/apptainer/apptainer/releases/download/v1.6.1/apptainer_1.6.1_amd64.deb -o apptainer.deb
+          echo "e1354c1906e464874c569f1403d9cca52d9e829abd10238344910a4b493e3586  apptainer.deb" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y ./apptainer.deb
+      - name: Verify runtime, dependencies and workflow sources
+        run: |
+          apptainer build --mksquashfs-args '-comp zstd -Xcompression-level 19 -b 256K' litmus.sif docker-archive:///tmp/image.tar
+          make verify-sif SIF_FILE=litmus.sif
+          apptainer exec --cleanenv litmus.sif python -c 'import sys; assert sys.version.startswith("${{ matrix.python }}.");print(sys.version)'
+          apptainer exec --cleanenv litmus.sif python -c 'import importlib.metadata as m;print("\n".join(sorted(d.name+"=="+d.version for d in m.distributions())))' > packages.txt
+          sha256sum litmus.sif > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.python }}
+          path: |
+            litmus.sif
+            packages.txt
+            SHA256SUMS
+          compression-level: 0
+          retention-days: 3
+
+  paired:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [hp, dna, ubs, etam, cam, mixed]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: python-*
+      - name: Install Apptainer
+        run: |
+          curl -fsSL --retry 3 https://github.com/apptainer/apptainer/releases/download/v1.6.1/apptainer_1.6.1_amd64.deb -o apptainer.deb
+          echo "e1354c1906e464874c569f1403d9cca52d9e829abd10238344910a4b493e3586  apptainer.deb" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y ./apptainer.deb
+
+      - name: Compare matched SIFs on data-v1
+        env:
+          LIBRARY: ${{ matrix.library }}
+          THREADS: 4
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/y9c/litmus/releases/download/data-v1/litmus-data-v1.tar.xz -o data.tar.xz
+          echo '47e625dec03ea428914fb7bdf9950c9f2b4e9763f8e93948aae272fd4825cbdb  data.tar.xz' | sha256sum -c -
+          mkdir data
+          tar xJf data.tar.xz -C data
+          diff -u python-3.13/packages.txt python-3.14/packages.txt || true
+          order="3.13 3.14"
+          case "$LIBRARY" in dna|etam|mixed) order="3.14 3.13" ;; esac
+          echo "Python | Library | Seconds | Max RSS (KiB)" >> "$GITHUB_STEP_SUMMARY"
+          echo "--- | --- | --- | ---" >> "$GITHUB_STEP_SUMMARY"
+          for v in $order; do
+            (cd "python-$v" && sha256sum -c SHA256SUMS)
+            bash tests/release/run.sh "python-$v/litmus.sif" data "$v"
+            read -r elapsed rss < "$v/$LIBRARY/metrics"
+            echo "$v | $LIBRARY | $elapsed | $rss" >> "$GITHUB_STEP_SUMMARY"
+          done
+          for f in stats.tsv yield.tsv alignment.tsv; do
+            diff -u "3.13/$LIBRARY/$f" "3.14/$LIBRARY/$f"
+          done
+          if [[ $LIBRARY == mixed ]]; then
+            diff -u 3.13/mixed/lengths.tsv 3.14/mixed/lengths.tsv
+          fi
+          grep -P "^$LIBRARY\t" tests/release/expected.tsv | diff - "3.14/$LIBRARY/stats.tsv"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: comparison-${{ matrix.library }}
+          path: |
+            3.*/*/metrics
+            3.*/*/*.tsv
+            python-*/packages.txt

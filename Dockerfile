@@ -1,7 +1,7 @@
 # Use ARGs for versions
 ARG SAMTOOLS_VERSION="1.25"
 ARG FALCO_VERSION="2.0.4"
-ARG PYTHON_VERSION_FOR_APP="3.13"
+ARG PYTHON_VERSION_FOR_APP="3.14"
 
 # -------- Mirror toggles (China vs rest of world) --------
 # PyPI index for uv.
@@ -33,7 +33,7 @@ ARG UV_IMAGE="ghcr.io"
 FROM ${UV_IMAGE}/astral-sh/uv:latest AS uv
 
 # ----------- Builder Stage (Heavy) -----------
-FROM python:3.13-slim-trixie AS builder
+FROM python:${PYTHON_VERSION_FOR_APP}-slim-trixie AS builder
 
 ARG SAMTOOLS_VERSION
 ARG FALCO_VERSION
@@ -134,7 +134,8 @@ RUN set -eu; \
 
 
 # ----------- Final Stage -----------
-FROM python:3.13-slim-trixie AS final
+FROM python:${PYTHON_VERSION_FOR_APP}-slim-trixie AS final
+ARG PYTHON_VERSION_FOR_APP
 
 ENV DEBIAN_FRONTEND=noninteractive
 LABEL org.opencontainers.image.title="LITMUS"
@@ -164,6 +165,7 @@ COPY ./Snakefile ./default.yaml ./docker/entrypoint ./VERSION ${PIPELINE_HOME}/
 
 RUN chmod +x ${PIPELINE_HOME}/entrypoint && \
     find /usr/local/lib /opt -type d -name __pycache__ -prune -exec rm -rf {} + && \
+    python -c 'import sys; print(sys.version); assert sys.version_info[:2] == tuple(map(int, sys.argv[1].split(".")))' "$PYTHON_VERSION_FOR_APP" && \
     python -c 'import pulp; assert pulp.PULP_CBC_CMD(msg=False).available()'
 # Exercise installed tools on synthetic data without shipping test files.
 RUN --mount=type=bind,source=config.yaml,target=/pipeline/config.yaml \
