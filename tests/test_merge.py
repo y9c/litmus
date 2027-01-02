@@ -109,6 +109,10 @@ def test_reference_pileups():
         (work / "Snakefile").write_text(f"""
 from pathlib import Path
 from types import SimpleNamespace
+import sys
+sys.path.insert(0, {str(root / 'src')!r})
+from litmus_budget import Budget
+_budget = Budget(None)
 PATH = SimpleNamespace(merge_samples="{sys.executable} {root}/src/merge_samples.py")
 INTERNALDIR = Path(".")
 BENCHDIR = Path("bench")

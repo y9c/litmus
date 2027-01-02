@@ -69,6 +69,8 @@ def _check_worker_budget(tmp_path, cores, budget):
         (root / "Snakefile").write_text(
             "from pathlib import Path\nfrom types import SimpleNamespace\n"
             "INTERNALDIR = Path('internal')\nBENCHDIR = Path('bench')\n"
+            f"import sys\nsys.path.insert(0, {str(Path(__file__).resolve().parents[1] / 'src')!r})\n"
+            "from litmus_budget import Budget\n_budget = Budget(None)\n"
             "PATH = SimpleNamespace(coralsnake='bash mock.sh')\n"
             "SITE_REF_KEY='genome'\nREF={'genome':{'gtf':'ref.gtf'}}\n"
             "SAMPLE2DATA={'s':['run']}\ndef is_pe(*args): return True\n" + snippet
