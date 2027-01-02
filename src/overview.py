@@ -44,7 +44,13 @@ def rows(path):
 
 
 def percent(n, d):
-    return f"{100 * n / d:.2f}%" if d else "—"
+    if not d:
+        return "—"
+    if 0 < n / d < 0.00005:
+        return "&lt;0.01%"
+    if 0.99995 <= n / d < 1:
+        return "&gt;99.99%"
+    return f"{100 * n / d:.2f}%"
 
 
 def qc_rate(value):

@@ -116,3 +116,12 @@ def test_offline_resource_summary(monkeypatch):
     assert "3.50</td>" in html and "300.00</td>" in html
     assert html.index("b&lt;x&gt;") < html.index("<td>a</td>")
     assert "—" in html and "Filter jobs" in html
+
+
+def test_small_nonzero_percentages():
+    from src.overview import percent
+
+    assert percent(1, 807980) == "&lt;0.01%"
+    assert percent(0, 807980) == "0.00%"
+    assert percent(59999, 60000) == "&gt;99.99%"
+    assert percent(0, 0) == "—"

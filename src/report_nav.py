@@ -32,7 +32,17 @@ STYLE = """<style>
  .stats{grid-template-columns:repeat(5,minmax(0,1fr));padding:8px 0;gap:8px}
  .stats>div{padding:6px 8px}
  .stats strong{font-size:clamp(19px,2vw,24px)}
- .plots,.flags{gap:6px 14px}
+ .plots,.flags{gap:6px 12px}
+ .panel>h2,.panel>section>h2,.panel>article>h2{font-size:15px;margin:8px 0 4px;padding:4px 0}
+ .panel p.note{margin:5px 0;line-height:1.4}
+ .panel .meter{line-height:1.55}
+ #trim .plots:has(>:nth-child(3)),#unmapped .plots:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ :is(#trim,#unmapped) .plots>figure svg{max-height:156px}
+ #sites .site-numbers:has(>:nth-child(8):last-child){grid-template-columns:repeat(8,minmax(0,1fr))}
+ #sites .site-numbers span{overflow-wrap:anywhere}
+ #sites .site-numbers b{font-size:14px}
+ #sites .profile:has(>section+section){grid-template-columns:5fr 7fr}
+ .job-scroll td:first-child{max-width:38vw;white-space:normal;overflow-wrap:anywhere}
  .plots{margin:6px 0 10px}
  .plots>article,.plots>figure{padding-top:2px}
  .plots article h2,figure h3{font-size:13px;padding:4px 0}
@@ -48,9 +58,11 @@ STYLE = """<style>
 }
 @media screen and (min-width:720px) and (max-width:879px){
  #summary .stats a:after{display:none}
- :is(#trim,#unmapped,#sites,#rna) .plots>figure:last-child:nth-child(odd){grid-column:1/-1}
- :is(#trim,#unmapped,#sites,#rna) .plots>figure:last-child:nth-child(odd) svg{max-height:158px}
- #sites .plots>article:last-child:nth-child(odd){grid-column:1/-1}
+ :is(#sites,#rna) .plots>figure:last-child:nth-child(odd){grid-column:1/-1}
+ :is(#sites,#rna) .plots>figure:last-child:nth-child(odd) svg{max-height:158px}
+ #sites .plots:not(:has(>div:first-child+figure+article:last-child))>article:last-child:nth-child(odd){grid-column:1/-1}
+ #sites .site-numbers:has(>:nth-child(8):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+ #trim .plots figure text,#unmapped .plots figure text{font-size:13px}
  #summary .plots,#length .plots{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
  #summary figure text{font-size:13px}
  #length figure text{font-size:14px}
@@ -162,7 +174,7 @@ details[open]>summary.flat:before{content:"Hide "}
  #sites .site-numbers span{padding:3px 6px}
  #sites .switches button,summary.flat{padding:5px 8px}
 }
-@media screen and (min-width:1240px){
+@media screen and (min-width:1040px){
  #sites .plots.balanced{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 20px;margin:12px 0 16px}
  #sites .balanced>article{grid-column:1;grid-row:2}
  #sites .balanced>figure{grid-row:1/3;padding-top:6px;display:grid;grid-template-rows:auto 1fr auto}
@@ -170,13 +182,20 @@ details[open]>summary.flat:before{content:"Hide "}
  #sites .balanced figcaption{min-height:32px}
  #sites .balanced>figure svg{max-height:184px;margin:auto 0}
  #sites .balanced h2,#sites .balanced h3{margin:0;padding:4px 0 6px;border:none}
- #sites .balanced .meter{grid-template-columns:39% 1fr 22%;line-height:1.55}
+ #sites .balanced .meter{grid-template-columns:minmax(94px,39%) 1fr 60px;line-height:1.55}
  #sites .balanced>div>small{display:block;line-height:1.35;margin-top:4px}
  #sites .profile{margin:12px 0 16px;gap:24px}
 }
 @media screen and (max-width:1039px){
  :root{--chart-title:13px;--chart-label:10px}
  #sites .profile{gap:5px}
+}
+@media screen and (min-width:720px) and (max-width:1039px){
+ #sites .plots:has(>div:first-child+figure+article:last-child){grid-template-columns:1.15fr 1fr 1fr;gap:10px}
+ #sites .plots .meter{grid-template-columns:minmax(92px,40%) 1fr 58px;gap:4px;font-size:11px}
+ #sites .plots>div>small{display:block;line-height:1.35;font-size:11px;margin-top:4px}
+ #sites .plots figure svg{max-height:134px}
+ #sites .plots>div{border-top:1px solid var(--line);padding-top:2px}
 }
 @media screen and (max-width:719px){
  :root{--chart-title:12px;--table-font:11px}
@@ -212,7 +231,7 @@ details[open]>summary.flat:before{content:"Hide "}
 .job-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;color:#446076;font-size:13px}
 .job-heading h2{margin:0;border:0}
 .job-heading input{margin-left:auto;padding:6px 10px;border:1px solid #b8cad4;border-radius:6px;color:inherit;background:transparent;max-width:100%}
-.job-scroll{max-height:315px;overflow:auto;border-block:1px solid #d6e3ea}
+.job-scroll{max-height:clamp(210px,32vh,315px);overflow:auto;border-block:1px solid #d6e3ea}
 .job-scroll th{position:sticky;top:0;background:#eff6f7;z-index:1}
 .job-scroll td:not(:first-child){background:linear-gradient(90deg,#d8efea var(--fill),transparent var(--fill));font-variant-numeric:tabular-nums}
 .job-scroll td:nth-child(3){background-image:linear-gradient(90deg,#e2eaf6 var(--fill),transparent var(--fill))}
@@ -406,7 +425,7 @@ document.querySelectorAll('.panel table').forEach(table=>{
 const sitePlots=sites?.querySelectorAll(':scope>.plots');
 if(sitePlots?.length===2 && sitePlots[0].children.length===3 && sitePlots[1].children.length===2){
  const first=sitePlots[0],second=sitePlots[1],pair=Array.from(second.children);
- const wideScreen=matchMedia('screen and (min-width:1240px)');
+ const wideScreen=matchMedia('screen and (min-width:1040px)');
  function pack(){
    first.classList.toggle('balanced',wideScreen.matches);
    (wideScreen.matches?first:second).append(...pair);
