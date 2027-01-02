@@ -312,6 +312,15 @@ def build(root, base, runs, panels=None):
             else str(v)
         )
 
+    selected = root / "report_sites" / (
+        "filtered.adaptive.tsv" if base == "A" else "filtered.q05.tsv"
+    )
+    result = ("Candidate sites", compact(calls), f"{calls:,} filtered loci")
+    if selected.is_file():
+        with selected.open() as fh:
+            next(fh, None)
+            called = sum(1 for row in fh if row.strip())
+        result = ("Called sites", f"{called:,}", f"{called:,} calls · {calls:,} candidates")
     cards = [
         (f"Input {unit}", compact(raw), f"{raw:,} raw"),
         ("Trim retention", percent(clean, raw), f"{clean:,} / {raw:,}"),
@@ -321,7 +330,7 @@ def build(root, base, runs, panels=None):
             percent(retained, raw),
             f"{retained:,} after dedup / {raw:,} raw",
         ),
-        ("Candidate sites", compact(calls), f"{calls:,} filtered loci"),
+        result,
     ]
     header = "".join(
         f'<div title="{d}"><span>{k}</span><strong>{v}</strong></div>'

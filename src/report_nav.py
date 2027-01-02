@@ -15,6 +15,7 @@ SUB = {
 
 STYLE = """<style>
 header .layout-kind{font-size:11px;letter-spacing:.02em;color:#006d65;background:#e7f5f2;padding:3px 7px;border-radius:4px;vertical-align:middle;display:inline-block}
+#steps a:focus-visible,.stats a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #steps a.section{border-color:var(--accent);color:var(--accent)}
 #steps,#mapping-tabs{display:flex}
 #mapping-tabs{background:#eff6f6;gap:18px;position:static;border:0}
@@ -286,7 +287,7 @@ document.querySelectorAll('.job-heading input').forEach(input=>{
 });
 document.querySelectorAll('#summary .stats>div').forEach(card=>{
  const label=card.querySelector('span')?.textContent;
- const dest=label?.startsWith('Input ')?'trim':{'Trim retention':'trim','Mapping rate':'mapping','Target retention':'mapping','Candidate sites':'sites'}[label];
+ const dest=label?.startsWith('Input ')?'trim':{'Trim retention':'trim','Mapping rate':'mapping','Target retention':'mapping','Candidate sites':'sites','Called sites':'sites'}[label];
  if(!dest)return;
  const link=document.createElement('a');
  link.href='#'+dest;

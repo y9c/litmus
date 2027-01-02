@@ -102,6 +102,8 @@ def test_overview(tmp_path):
     )
     assert "25.00%" in length and "75.00%" in length
     assert "Sequencing report" in page
+    write("report_sites/filtered.q05.tsv", "Motif\n" + "C" * 31 + "\n")
+    assert "Called sites</span><strong>1</strong>" in build(root, "C", {"SE/s": "s"})
     assert "Single-end" in page and "R2" not in page
     assert "HQ pairs" not in page and 'class="mate-pair"' not in page
     assert retention([10, 8, 6, 6, 5]) and not retention([0] * 5)
