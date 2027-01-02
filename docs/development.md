@@ -133,7 +133,7 @@ alone does not establish equivalence.
 
 ## Release benchmark
 
-The **By length** tab links to joint counts in `alignment.tsv`. Each observation is a primary R1 or single-end alignment to a transcript or genome before deduplication. NS counts unexpected substitutions. Missing NS and unavailable MAPQ are excluded from their respective percentages.
+The **By length** section links to joint counts in `alignment.tsv`. Each observation is a primary R1 or single-end alignment to a transcript or genome before deduplication. NS counts unexpected substitutions. Missing NS and unavailable MAPQ are excluded from their respective percentages.
 
 Tags matching vX.Y.0 run the benchmark on the newly built SIF before the GitHub release. Patch tags require a manual Release dispatch against the tag and run the same checks. Set both repository variables `BENCHMARK_URL` (HTTPS tar.xz) and `BENCHMARK_SHA256`. Missing settings or a checksum mismatch stop publication. Run [Benchmark published SIF](https://github.com/y9c/litmus/actions/workflows/benchmark.yml) on main to test the highest stable semantic release and highest numbered data archive in six parallel jobs. Include only data cleared for distribution.
 

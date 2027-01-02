@@ -125,3 +125,29 @@ def test_small_nonzero_percentages():
     assert percent(0, 807980) == "0.00%"
     assert percent(59999, 60000) == "&gt;99.99%"
     assert percent(0, 0) == "—"
+
+
+def test_mate_grid(tmp_path):
+    from src.figures import read_plots
+    from src.report_nav import navigation
+
+    for mate, peak in (("R1", 1), ("R2", 3)):
+        folder = tmp_path / "trimmed" / f"test_{mate}"
+        folder.mkdir(parents=True)
+        (folder / "fastqc_data.txt").write_text(
+            ">>Adapter Content\tpass\n#Position\tAdapter\n"
+            f"1\t0\n2\t{peak}\n>>END_MODULE\n"
+        )
+    plots, flags = read_plots(tmp_path, "PE/test", "trimmed")
+    pair = plots[-1]
+    assert pair.count('class="mate-pair"') == 1
+    assert pair.index("R1 · Adapter") < pair.index("R2 · Adapter")
+    assert pair.count(">3</text>") == 2
+    assert "R1 pass" in flags and "R2 pass" in flags
+    (folder / "fastqc_data.txt").unlink()
+    plots, flags = read_plots(tmp_path, "PE/test", "trimmed")
+    assert "No observations" in plots[-1] and "R2 · No QC" in flags
+    assert "No observations" not in "".join(read_plots(tmp_path, "SE/test", "trimmed")[0])
+    assert navigation().count("<nav") == 1
+    assert 'href="#unmapped"' in navigation()
+    assert "hidden" not in navigation()

@@ -36,7 +36,7 @@ apptainer run -B /data litmus.sif -c config.yaml -j 4 --memory-mib 8192
 
 Set `-j` to the total number of cores for the run. Add `--memory-mib N` to share a memory budget across concurrent steps. The scheduler uses estimates. Use a cgroup or Slurm for a hard limit. Omit `mapping.threads` for automatic allocation or set it to limit each mapping job. See the [CPU budget](docs/development.md#cpu-budget).
 
-Open `report.html` offline. The overview shows sample outcomes and a searchable table of elapsed time, CPU use and peak RSS by job. Follow the tabs for read quality, mapping, genome coverage and candidate sites by depth and unconverted fraction.
+Open `report.html` offline. The overview shows sample outcomes and a searchable table of elapsed time, CPU use and peak RSS by job. Scroll through read quality, mapping, unmapped reads, genome coverage and candidate sites, or use the section links to jump directly. Paired libraries show R1 and R2 side by side for duplication, quality spread, base composition and adapter signal.
 
 ## Performance
 
