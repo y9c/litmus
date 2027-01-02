@@ -57,46 +57,33 @@ fi
 missing_paths=$("$VENV_PYTHON" - "$conf" <<'EOF'
 import yaml, os, sys
 try:
-    cwd = os.getcwd()
     with open(sys.argv[1]) as f:
         cfg = yaml.safe_load(f)
-    
-    batch = cfg.get("batch", "litmus_run")
-    workspace = f"workspace_{batch}"
-    
-    def is_likely_path(s):
-        if not isinstance(s, str): return False
-        if any(s.startswith(p) for p in ["/", "~/", "../", "./"]): return True
-        if "/" in s: return True
-        extensions = [".fa", ".fasta", ".fq", ".fastq", ".gz", ".gtf", ".ht2", ".bam"]
-        if any(s.lower().endswith(ext) for ext in extensions): return True
-        return False
+    samples = cfg.get("samples") or cfg.get("samples_" + str(cfg.get("batch", "litmus_run")), {})
+    refs = cfg.get("reference", {})
+    missing = set()
 
-    def find_paths(data):
-        paths = []
-        if isinstance(data, dict):
-            for v in data.values(): paths.extend(find_paths(v))
-        elif isinstance(data, list):
-            for v in data: paths.extend(find_paths(v))
-        elif is_likely_path(data):
-            p = os.path.expanduser(data)
-            if not os.path.isabs(p):
-                p = os.path.abspath(p)
-            paths.append(os.path.normpath(p))
-        return paths
-        
-    all_paths = find_paths(cfg)
-    missing = []
-    for p in all_paths:
-        if p.startswith(os.path.abspath(workspace)):
-            continue
-        if not os.path.exists(p):
-            # Check for index prefixes (parent dir must be a valid directory)
-            parent = os.path.dirname(p)
-            if not (parent and os.path.isdir(parent)):
-                missing.append(p)
+    def check(value, prefix=False):
+        if isinstance(value, list):
+            for item in value:
+                check(item, prefix)
+        elif isinstance(value, str) and value:
+            path = os.path.abspath(os.path.expanduser(value))
+            if not os.path.exists(path) and not (prefix and os.path.isdir(os.path.dirname(path))):
+                missing.add(path)
+
+    for sample in samples.values():
+        for run in sample["data"]:
+            check(run.get("R1"))
+            check(run.get("R2"))
+    for ref in refs.values() if isinstance(refs, dict) else refs:
+        if isinstance(ref, dict):
+            for key in ("fa", "gtf", "hisat3n", "bwamem3", "index"):
+                check(ref.get(key), prefix=key not in ("fa", "gtf"))
+        else:
+            check(ref)
     if missing:
-        print("\n".join(sorted(list(set(missing)))))
+        print("\n".join(sorted(missing)))
 except Exception:
     pass
 EOF

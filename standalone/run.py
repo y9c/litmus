@@ -65,6 +65,37 @@ def prepare(args):
     return cfg
 
 
+def matches_legacy_manifest(text, cfg, home):
+    """Reconstruct the 0.8.0 manifest, including its old digest-specific commands."""
+    previous = yaml.safe_load(text)
+    paths = previous.get("path") if isinstance(previous, dict) else None
+    if not isinstance(paths, dict):
+        return False
+    defaults = yaml.safe_load((home / "default.yaml").read_text())["path"]
+    expected = dict(cfg.get("path", {}))
+    runtime = None
+    for key, value in defaults.items():
+        if key in expected or "/pipeline/src/" not in value:
+            continue
+        if runtime is None:
+            cmd = paths.get(key)
+            words = shlex.split(cmd) if isinstance(cmd, str) else []
+            if len(words) != 2 or not re.fullmatch(
+                r"/.*/litmus/[0-9a-f]{64}/bin/python3", words[0]
+            ):
+                return False
+            runtime = Path(words[0]).parents[1]
+        expected[key] = shlex.join(
+            [
+                str(runtime / "bin/python3"),
+                str(runtime / "pipeline/src" / Path(value).name),
+            ]
+        )
+    return runtime is not None and text == yaml.safe_dump(
+        {**cfg, "path": expected}, sort_keys=False
+    )
+
+
 def main():
     p = argparse.ArgumentParser(prog="litmus", description=__doc__)
     p.add_argument("-c", "--config", required=True, help="Library and reference YAML")
@@ -83,14 +114,6 @@ def main():
     home = Path(__file__).resolve().parent
     try:
         cfg = prepare(args)
-        defaults = yaml.safe_load((home / "default.yaml").read_text())
-        paths = cfg.setdefault("path", {})
-        for key, value in defaults["path"].items():
-            if "/pipeline/src/" in value:
-                paths.setdefault(
-                    key,
-                    shlex.join([sys.executable, str(home / "src" / Path(value).name)]),
-                )
         out = Path(args.outdir).resolve()
         out.mkdir(parents=True, exist_ok=True)
         target = out / "litmus.inputs.yaml"
@@ -103,10 +126,16 @@ def main():
             try:
                 os.link(tmp, target)
             except FileExistsError:
-                if target.is_symlink() or target.read_text() != manifest:
-                    p.error(
-                        "Output directory already contains a different input manifest"
-                    )
+                conflict = (
+                    "Output directory already contains a different input manifest"
+                )
+                if target.is_symlink() or not target.is_file():
+                    p.error(conflict)
+                previous = target.read_text()
+                if previous != manifest:
+                    if not matches_legacy_manifest(previous, cfg, home):
+                        p.error(conflict)
+                    os.replace(tmp, target)
     except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as exc:
         p.error(str(exc))
     os.chdir(out)
