@@ -80,7 +80,9 @@ class TestInputs(unittest.TestCase):
 
     def test_legacy_cache(self):
         cfg = self.config(self.reads[0])
-        runtime = self.root / "old cache" / "litmus" / ("a" * 64)
+        cache = self.root / "old cache"
+        cache.symlink_to(self.root, target_is_directory=True)
+        runtime = cache / "litmus" / ("a" * 64)
         paths = {}
         for key, value in yaml.safe_load((ROOT / "default.yaml").read_text())[
             "path"
@@ -89,7 +91,7 @@ class TestInputs(unittest.TestCase):
                 paths[key] = shlex.join(
                     [
                         str(runtime / "bin/python3"),
-                        str(runtime / "pipeline/src" / Path(value).name),
+                        str(runtime.resolve() / "pipeline/src" / Path(value).name),
                     ]
                 )
         target = self.root / "litmus.inputs.yaml"

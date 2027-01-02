@@ -85,10 +85,12 @@ def matches_legacy_manifest(text, cfg, home):
             ):
                 return False
             runtime = Path(words[0]).parents[1]
+            # Legacy run.py resolved __file__, but kept sys.executable as invoked.
+            source = runtime.resolve() / "pipeline/src"
         expected[key] = shlex.join(
             [
                 str(runtime / "bin/python3"),
-                str(runtime / "pipeline/src" / Path(value).name),
+                str(source / Path(value).name),
             ]
         )
     return runtime is not None and text == yaml.safe_dump(
