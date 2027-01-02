@@ -2,6 +2,8 @@ from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 import os
+import hashlib
+import shlex
 import yaml
 import sys
 sys.path.insert(0, str(Path(workflow.basedir) / "src"))
@@ -15,6 +17,7 @@ _budget = Budget(os.environ.get("LITMUS_MEMORY_MIB"))
 # Start from the packaged defaults, then layer the user config on top.
 with open(Path(workflow.basedir) / "default.yaml") as f:
     merged_config = yaml.safe_load(f)
+_packaged_paths = merged_config["path"].copy()
 
 # `path` and `reference` are deep-merged (dict.update); everything else is a
 # plain top-level override.
@@ -29,6 +32,23 @@ for k, v in user_config.items():
         merged_config[k] = v
 
 config = merged_config
+
+# The extraction directory changes with the binary. Track helper contents
+# in rule params while resolving their executable paths only at runtime.
+_SOURCE = Path(workflow.basedir) / "src"
+_READ_COUNTS = str(_SOURCE / "read_counts.py")
+_ORIENT = str(_SOURCE / "orient_sites.py")
+_PROJECT = str(_SOURCE / "project_bam.py")
+
+
+def _helper_digest(*scripts):
+    return tuple(hashlib.sha256(Path(script).read_bytes()).hexdigest() for script in scripts)
+
+
+if os.environ.get("LITMUS_PYTHON") and os.environ.get("PIPELINE_HOME") != "/pipeline":
+    for key, command in config["path"].items():
+        if command == _packaged_paths.get(key) and str(command).startswith("/opt/app_venv/bin/python /pipeline/src/"):
+            config["path"][key] = shlex.join([sys.executable, str(_SOURCE / Path(command).name)])
 
 # Batch / sample metadata
 

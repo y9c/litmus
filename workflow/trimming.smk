@@ -26,7 +26,7 @@ rule trim_reads:
         s2=INTERNALDIR / "fastq/discarded/{libmode}/{sample}_{rn}_R2.fq.gz",
         report=INTERNALDIR / "qc/trimming/{libmode}/{sample}_{rn}_mqc.tsv",
     params:
-        counter=str(Path(workflow.basedir) / "src/read_counts.py"),
+        counter_digest=_helper_digest(_READ_COUNTS),
         mate=lambda w, input, output: [input.r2, output.c2] if is_pe(w.sample, w.rn) else [],
         minlen=config.get("min_len", 20),
         trim=str(config.get("trim", True)).lower(),
@@ -36,12 +36,11 @@ rule trim_reads:
         # Shell prefix for PE-only copy/gzip steps (empty for PE, '#' comment for SE).
         pe_cp=lambda wildcards: "" if is_pe(wildcards.sample, wildcards.rn) else "#",
         # cutseq args: SE trims R1 only; PE trims R1 + R2.
-        cutseq_args=lambda wildcards, output, input: (
-            f"-o {output.c1} {output.c2} -d {output.s1} {output.s2} "
-            f"--json-file {output.report} {input.r1} {input.r2}"
+        cutseq_args=lambda wildcards, output, input: shlex.join(
+            ["-o", output.c1, output.c2, "-d", output.s1, output.s2,
+             "--json-file", output.report, input.r1, input.r2]
             if is_pe(wildcards.sample, wildcards.rn)
-            else f"-o {output.c1} -d {output.s1} "
-                 f"--json-file {output.report} {input.r1}"
+            else ["-o", output.c1, "-d", output.s1, "--json-file", output.report, input.r1]
         ),
     threads: lambda w: _budget.workers(_trim_budget(w), 256, 64)
     resources:
@@ -52,19 +51,19 @@ rule trim_reads:
         """
         if [ "{params.trim}" = "false" ]; then
             # trim: false -> passthrough (reads already trimmed/UMI-extracted upstream)
-            {PATH.python} {params.counter:q} copy-mates {threads} {output.report:q} {input.r1:q} {output.c1:q} {params.mate:q}
-            gzip -n -c /dev/null > {output.s1:q}
-            {params.pe_cp} gzip -n -c /dev/null > {output.s2:q}
+            {PATH.python} {_READ_COUNTS:q} copy-mates {threads} {output.report:q} {input.r1:q} {output.c1:q} {params.mate:q}
+            gzip -n -c < /dev/null > {output.s1:q}
+            {params.pe_cp} gzip -n -c < /dev/null > {output.s2:q}
         else
             # cutseq does not create output directories; make them first.
-            mkdir -p $(dirname {output.c1}) $(dirname {output.s1}) $(dirname {output.report})
+            mkdir -p "$(dirname {output.c1:q})" "$(dirname {output.s1:q})" "$(dirname {output.report:q})"
             {PATH.cutseq} -t {threads} {params.cut} -m {params.minlen} --auto-rc \
                 {params.cutseq_args}
         fi
         # SE runs declare c2/s2 outputs but cutseq only writes R1; create empty
         # R2 files so Snakemake sees all declared outputs produced.  For PE the
         # files already exist (touch is a no-op).
-        mkdir -p $(dirname {output.c2}) $(dirname {output.s2}) && touch {output.c2} {output.s2}
+        mkdir -p "$(dirname {output.c2:q})" "$(dirname {output.s2:q})" && touch {output.c2:q} {output.s2:q}
         """
 
 

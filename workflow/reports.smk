@@ -174,6 +174,7 @@ rule final_report:
     output:
         "report.html",
     params:
+        report_version=(Path(workflow.basedir) / "VERSION").read_text().strip(),
         runs=json.dumps({f"{get_lib_subdir(s,r)}/{s}_{r}": s for s in SAMPLE2DATA for r in SAMPLE2DATA[s]}),
     benchmark:
         BENCHDIR / "final_report.benchmark.txt"

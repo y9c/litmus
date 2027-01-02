@@ -25,6 +25,9 @@ trap 'tail -n 40 litmus_LOG* 2>/dev/null || true' ERR
 stat -c '%n %y %i' genome/sim.bam genome/sim.bam.bai report_sites/filtered.tsv \
   report_sites/sites.html report_reads/*.html > ../upstream.before
 mv report.html ../initial-report.html
+export XDG_CACHE_HOME="$RUNNER_TEMP/second-cache"
+export PATH=/usr/bin:/bin
+unset LD_LIBRARY_PATH
 cd ..
 "$exe" --memory-mib 4096 -j 4 -c data/mixed/test.yaml -o results data/mixed/R1.fq data/mixed/R2.fq
 cd results

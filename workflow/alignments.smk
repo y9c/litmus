@@ -191,12 +191,11 @@ rule liftover_bam:
         target=INTERNALDIR / f"bam/{{sample}}.{SITE_REF_KEY}.bam",
         lifted=_projection_inputs,
         infos=[INTERNALDIR / f"ref/{k}.tsv" for k, _ in _lifted_refs()],
-        script=str(Path(workflow.basedir) / "src/project_bam.py"),
-        resolver=str(Path(workflow.basedir) / "src/resolve.py"),
     output:
         bam="genome/{sample}.bam",
         bai="genome/{sample}.bam.bai",
     params:
+        projector_digest=_helper_digest(_PROJECT, _SOURCE / "resolve.py"),
         grouped=lambda w: "--grouped" if _project_direct(w.sample) else "",
         resolve="--resolve" if config.get("resolve_exact_pairs") is True else "",
         paired=lambda w: "--paired" if any(is_pe(w.sample, rn) for rn in SAMPLE2DATA[w.sample]) else "",
@@ -214,7 +213,7 @@ rule liftover_bam:
     shell:
         """
         set -eo pipefail
-        {PATH.python} {input.script:q} --genome {input.target:q} --samtools {PATH.samtools:q} \
+        {PATH.python} {_PROJECT:q} --genome {input.target:q} --samtools {PATH.samtools:q} \
             --bams {input.lifted:q} --annotations {input.infos:q} {params.paired} {params.resolve} {params.grouped} --workers {params.workers} | \
             {PATH.samtools} sort -@ {params.extra} -m {params.sort_memory} --write-index -O BAM \
             -o {output.bam:q}##idx##{output.bai:q} -
@@ -256,13 +255,13 @@ rule count_reads:
     output:
         INTERNALDIR / "stats/count/{sample}.tsv",
     params:
-        counter=str(Path(workflow.basedir) / "src/read_counts.py"),
+        counter_digest=_helper_digest(_READ_COUNTS),
     threads: 1
     benchmark:
         BENCHDIR / "count_reads_{sample}.benchmark.txt"
     shell:
         """
-        {PATH.python} {params.counter:q} {input.report:q} > {output:q}
+        {PATH.python} {_READ_COUNTS:q} {input.report:q} > {output:q}
         if [ -n '{input.count1}' ] && [ -s '{input.count1}' ]; then
             printf "Contamination_Passed\\t"$(cat {input.count1})"\\n" >> {output}
         fi

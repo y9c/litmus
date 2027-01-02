@@ -64,7 +64,7 @@ rule run_countmut:
         router=_count_expression,
         # countmut exposes reference-oriented counts, including on minus rows.
         target=({"A": "T", "C": "G"}[TARGET_BASE] if _REVERSE_LIB else TARGET_BASE),
-        orient=str(Path(workflow.basedir) / "src/orient_sites.py"),
+        orient_digest=_helper_digest(_ORIENT),
         flip_strand=int(_REVERSE_LIB),
         site_filter=(
             f"(strand_code == {_PLUS} and c+t > 0) or (strand_code == {-_PLUS} and g+a > 0)"
@@ -97,7 +97,7 @@ rule run_countmut:
             -e \"{params.router}\" --target-base {params.target} -p \"{params.site_filter}\" --motif-pad 15 \
             --fmt-header \"{params.fmt_header}\" --output-format \"{params.output_fmt}\"
         if [ {params.flip_strand} = 1 ]; then
-            {PATH.python} {params.orient:q} "$tmp" | {PATH.bgzip} -@ {threads} -c > {output}
+            {PATH.python} {_ORIENT:q} "$tmp" | {PATH.bgzip} -@ {threads} -c > {output}
         else
             {PATH.bgzip} -@ {threads} -c "$tmp" > {output}
         fi
