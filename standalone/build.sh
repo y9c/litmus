@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Build on x86-64 Ubuntu with a dedicated CPython installation from setup-python.
+set -euo pipefail
+root=$PWD
+dest=$root/dist/runtime
+bin=$dest/bin
+mkdir -p "$bin"
+cp -a "$pythonLocation"/. "$dest/"
+version=$(python -c 'import sys;print("%d.%d"%sys.version_info[:2])')
+site=$dest/lib/python$version/site-packages
+rm -rf "$site" "$dest/lib/python$version/test" "$dest/include"
+uv pip install --python "$pythonLocation/bin/python" --prefix "$dest" -r docker/requirements.txt
+# Python console entry points must resolve the *extracted* interpreter.
+python - "$bin" <<'PY'
+from pathlib import Path
+import sys
+for f in Path(sys.argv[1]).iterdir():
+    if f.is_file() and not f.is_symlink():
+        data=f.read_bytes()
+        first,sep,rest=data.partition(b'\n')
+        if first.startswith(b'#!') and b'python' in first:
+            f.write_bytes(b'#!/usr/bin/env python3\n'+rest)
+PY
+cp -a dist/native/. "$bin/"
+export PATH="$bin:$PATH" LD_LIBRARY_PATH="$dest/lib" PYTHONNOUSERSITE=1
+mkdir -p "$dest/pipeline"
+cp -r Snakefile VERSION default.yaml src workflow docker/entrypoint standalone/run.py "$dest/pipeline/"
+find "$dest" -type d -name __pycache__ -prune -exec rm -rf {} +
+rm -rf "$site/pulp/solverdir/cbc/"{osx,win,linux/arm64,linux/i32}
+python3 -c 'import sys, snakemake, pysam, polars, numpy, yaml, coralsnake, prismalign; print(sys.executable)'
+for cmd in snakemake markdup coralsnake countmut prismalign cutseq; do "$cmd" --help >/dev/null; done
+python3 tests/release/verify_sif.py < docker/requirements.txt
+tar -C "$dest" -czf standalone/runtime.tar.gz .
+go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSION) -X main.digest=$(sha256sum standalone/runtime.tar.gz | cut -d' ' -f1)" -o dist/litmus standalone/main.go
+sha256sum dist/litmus > dist/litmus.sha256

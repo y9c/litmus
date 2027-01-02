@@ -1,0 +1,98 @@
+"""Run the bundled workflow with an optional single FASTQ library."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shlex
+import sys
+import tempfile
+
+import yaml
+
+
+def prepare(args):
+    config = Path(args.config).resolve(strict=True)
+    cfg = yaml.safe_load(config.read_text())
+    if not isinstance(cfg, dict):
+        raise ValueError("Expected a YAML mapping")
+    if len(args.fastq) > 2:
+        raise ValueError("Supply one FASTQ or a pair")
+    samples = cfg.get("samples") or cfg.get("samples_" + str(cfg.get("batch", "litmus_run"))) or {}
+    if args.fastq:
+        if len(samples) > 1:
+            raise ValueError("For multiple samples, supply the YAML alone")
+        existing = next(iter(samples), None)
+        name = args.sample or (str(existing) if existing is not None else "sample")
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+            raise ValueError("Use letters, digits, underscores and hyphens in the sample name")
+        reads = [Path(f).resolve(strict=True) for f in args.fastq]
+        if not all(f.is_file() for f in reads) or len(set(reads)) != len(reads):
+            raise ValueError("Expected distinct FASTQ files")
+        meta = dict(samples.get(existing, {}))
+        if len(meta.get("data", [])) > 1:
+            raise ValueError("For multiple runs, supply the YAML alone")
+        meta["data"] = [{f"R{i}": str(f) for i, f in enumerate(reads, 1)}]
+        samples = {name: meta}
+    elif args.sample or not samples:
+        raise ValueError("Supply FASTQ input with --sample or define samples in YAML")
+    cfg["samples"] = samples
+
+    def absolute(value):
+        if isinstance(value, list):
+            return [absolute(item) for item in value]
+        if not value:
+            return value
+        return str((config.parent / Path(value).expanduser()).resolve())
+
+    for sample in samples.values():
+        for run in sample["data"]:
+            for key in run:
+                run[key] = absolute(run[key])
+    refs = cfg.get("reference", [])
+    for ref in refs.values() if isinstance(refs, dict) else refs:
+        if isinstance(ref, dict):
+            for field in ("fa", "gtf", "hisat3n", "bwamem3", "index"):
+                if field in ref:
+                    ref[field] = absolute(ref[field])
+    cfg.pop("container", None)
+    return cfg
+
+
+def main():
+    p = argparse.ArgumentParser(prog="litmus", description=__doc__)
+    p.add_argument("-c", "--config", required=True, help="Library and reference YAML")
+    p.add_argument("-o", "--outdir", default=".", help="Results directory")
+    p.add_argument("-j", "--cores", "--jobs", type=int, help="Total CPU budget")
+    p.add_argument("--sample", help="Name for the supplied reads")
+    p.add_argument("fastq", nargs="*", metavar="FASTQ")
+    args = p.parse_intermixed_args()
+    if args.cores is not None and args.cores < 1:
+        p.error("Core count must be positive")
+    home = Path(__file__).resolve().parent
+    try:
+        cfg = prepare(args)
+        defaults = yaml.safe_load((home / "default.yaml").read_text())
+        paths = cfg.setdefault("path", {})
+        for key, value in defaults["path"].items():
+            if "/pipeline/src/" in value:
+                paths.setdefault(key, shlex.join([sys.executable, str(home / "src" / Path(value).name)]))
+        out = Path(args.outdir).resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        target = out / "litmus.inputs.yaml"
+        if target == Path(args.config).resolve():
+            p.error("Choose an output directory separate from the input manifest")
+        with tempfile.NamedTemporaryFile("w", dir=out, delete=False) as tmp:
+            yaml.safe_dump(cfg, tmp, sort_keys=False)
+        os.replace(tmp.name, target)
+    except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError) as exc:
+        p.error(str(exc))
+    os.chdir(out)
+    os.environ.update(PIPELINE_HOME=str(home), LITMUS_PYTHON=sys.executable)
+    command = ["bash", str(home / "entrypoint"), "-c", target.name]
+    if args.cores:
+        command.extend(["-j", str(args.cores)])
+    os.execv("/bin/bash", command)
+
+
+if __name__ == "__main__":
+    main()
