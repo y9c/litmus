@@ -162,6 +162,32 @@ def check_negative_pair(workers, grouped):
                 read.set_tag("NH", 1)
                 read.set_tag("MD", str(length))
                 out.write(read)
+        if workers > 1 and grouped:
+            # Force the same pair through both the single-shard fast path
+            # and a process pool. A query group must never span two shards.
+            sys.path.insert(0, str(script.parent))
+            try:
+                from project_bam import parallel_project
+                with pysam.AlignmentFile(root / "genome.bam") as genome:
+                    header = genome.header
+                with pysam.AlignmentFile(root / "tx.bam") as src:
+                    records = list(src)
+                for name in ("other", "last"):
+                    for record in records[:2]:
+                        copy = pysam.AlignedSegment.fromstring(record.to_string(), record.header)
+                        copy.query_name = name
+                        records.append(copy)
+                def project(limit):
+                    with pysam.AlignmentFile(root / "many.bam", "wb", header=records[0].header) as bam:
+                        for record in records:
+                            bam.write(record)
+                    with pysam.AlignmentFile(root / "many.bam") as src:
+                        return [r.to_string() for r in parallel_project(
+                            src, str(root / "tx.tsv"), header, workers, limit=limit)]
+                serial = project(100)
+                assert len(serial) == 6 and serial == project(3)
+            finally:
+                sys.path.pop(0)
         with open(root / "out.bam", "wb") as out:
             subprocess.run(
                 [

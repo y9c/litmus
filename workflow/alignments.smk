@@ -50,7 +50,7 @@ rule drop_duplicates:
     output:
         bam=INTERNALDIR / "bam/{sample}.{reftype}.bam",
         txt=INTERNALDIR / "stats/dedup/{sample}.{reftype}.log",
-    threads: 4
+    threads: 4 if MARKDUP else 1
     benchmark:
         BENCHDIR / "drop_duplicates_{sample}_{reftype}.benchmark.txt"
     shell:
@@ -125,6 +125,7 @@ rule rnaseq_qc:
         exons=INTERNALDIR / "qc/rnaseq/{sample}.exon_reads.tsv",
     params:
         outdir=INTERNALDIR / "qc/rnaseq",
+        packaged=int(PATH.coralsnake == "coralsnake"),
         layout=lambda w: "" if any(is_pe(w.sample, rn) for rn in SAMPLE2DATA[w.sample]) else "--unpaired",
     threads: max(4, min(8, workflow.cores // 2))
     benchmark:
@@ -132,7 +133,9 @@ rule rnaseq_qc:
     shell:
         """
         set --
-        if [[ "$({PATH.coralsnake} qc --help)" == *--threads* ]]; then
+        # The bundled CoralSnake supports threads. Probe custom and host tools only.
+        if [[ {params.packaged} == 1 && "${{PIPELINE_HOME:-}}" == /pipeline ]] ||
+           [[ "$({PATH.coralsnake} qc --help)" == *--threads* ]]; then
             set -- --threads {threads}
         fi
         {PATH.coralsnake} qc --bam {input.bam:q} --gtf {input.gtf:q} \
@@ -156,6 +159,16 @@ def _projection_inputs(w):
     return [INTERNALDIR / f"bam/{w.sample}.{k}.bam" for k, _ in _lifted_refs()]
 
 
+def _projection_threads(w):
+    if not _lifted_refs():
+        return min(4, workflow.cores)
+    return min(16, max(8, workflow.cores // 2) if _project_direct(w.sample) else workflow.cores)
+
+
+def _sort_extra(threads):
+    return threads // 4 if _lifted_refs() else min(3, threads - 1)
+
+
 rule liftover_bam:
     """Project the transcript layers and sort once in genome space."""
     input:
@@ -171,13 +184,13 @@ rule liftover_bam:
         grouped=lambda w: "--grouped" if _project_direct(w.sample) else "",
         resolve="--resolve" if config.get("resolve_exact_pairs") is True else "",
         paired=lambda w: "--paired" if any(is_pe(w.sample, rn) for rn in SAMPLE2DATA[w.sample]) else "",
-        workers=lambda wildcards, threads: max(1, min(threads - 1, max(6, threads - 2 - threads // 4))),
+        workers=lambda wildcards, threads: max(1, threads - 2 - _sort_extra(threads)),
         # Reserve a stream coordinator and sorting capacity on larger jobs.
         # Keep the nominal sort buffer near 256 MiB across thread budgets.
-        extra=lambda wildcards, threads: threads // 4 if threads > 8 else min(3, threads - 1),
+        extra=lambda wildcards, threads: _sort_extra(threads),
         sort_memory=lambda wildcards, threads: f"{max(16, 256 // (threads // 4 + 1))}M" if threads > 8 else ("64M" if threads >= 4 else "120M"),
     # Direct projection can start alongside the transcript sort and statistics.
-    threads: lambda w: min(16, max(8, workflow.cores // 2) if _project_direct(w.sample) else workflow.cores)
+    threads: _projection_threads
     benchmark:
         BENCHDIR / "liftover_bam_{sample}.benchmark.txt"
     shell:

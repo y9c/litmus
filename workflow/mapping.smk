@@ -76,40 +76,41 @@ rule finalize_map_bam:
         "{PATH.samtools} sort -@ {threads} -m {params.memory} -O BAM -o {output:q} {input:q}"
 
 
+def _unmapped_units(paired):
+    import re
+    units = [re.escape(f"{s}_{r}") for s, runs in SAMPLE2DATA.items()
+             for r in runs if is_pe(s, r) == paired]
+    return "(?:" + "|".join(units) + ")" if units else "(?!)"
+
+
 rule finalize_unmapped_fq:
+    """Decode the interleaved paired BAM once and write both mate streams."""
+    wildcard_constraints:
+        unit=_unmapped_units(True),
     input:
-        lambda wildcards: (
-            TEMPDIR
-            / f"map/{get_lib_subdir(wildcards.sample, wildcards.rn)}/{wildcards.sample}_{wildcards.rn}.final_unmap.bam"
-        ),
+        TEMPDIR / "map/PE/{unit}.final_unmap.bam",
     output:
-        INTERNALDIR / "fastq/unmapped/{sample}_{rn}_{rd}.fq.gz",
-    params:
-        # PE: each mate is written by its own job (R1 -> -1, R2 -> -2).  SE
-        # reads carry flag 4 (unmapped) but NOT the 0x40/0x80 mate flags, so
-        # ``samtools fastq -1``/``-o`` (which only write READ1/READ2) extract
-        # nothing; SE reads are classified as READ_OTHER and go to ``-0``.
-        # Both read the same unmapped BAM (prismalign -u).
-        mate=lambda wildcards: (
-            "-0"
-            if not is_pe(wildcards.sample, wildcards.rn)
-            else ("-1" if wildcards.rd == "R1" else "-2")
-        ),
-        # PE: the other mate stream is discarded; SE has no other stream.
-        other=lambda wildcards: (
-            ("-2" if wildcards.rd == "R1" else "-1") + " /dev/null -0 /dev/null"
-            if is_pe(wildcards.sample, wildcards.rn) else ""
-        ),
+        r1=INTERNALDIR / "fastq/unmapped/{unit}_R1.fq.gz",
+        r2=INTERNALDIR / "fastq/unmapped/{unit}_R2.fq.gz",
     benchmark:
-        BENCHDIR / "finalize_unmapped_fq_{sample}_{rn}_{rd}.benchmark.txt"
+        BENCHDIR / "finalize_unmapped_fq_PE_{unit}.benchmark.txt"
     shell:
-        """
-        # prismalign writes the final unmapped reads as an interleaved BAM;
-        # split into R1/R2 FASTQ (PE) or a single R1 stream (SE).  For PE the
-        # mate flag is -1/-2 and the other mate goes to /dev/null; for SE the
-        # mate flag is -0 (READ_OTHER) and there is no other stream.
-        {PATH.samtools} fastq -F 0x900 {params.mate} {output} {params.other} -s /dev/null -n {input}
-        """
+        "{PATH.samtools} fastq -F 0x900 -1 {output.r1:q} -2 {output.r2:q} "
+        "-0 /dev/null -s /dev/null -n {input:q}"
+
+
+rule finalize_unmapped_se:
+    """Unpaired reads have neither mate flag and are written through -0."""
+    wildcard_constraints:
+        unit=_unmapped_units(False),
+    input:
+        TEMPDIR / "map/SE/{unit}.final_unmap.bam",
+    output:
+        INTERNALDIR / "fastq/unmapped/{unit}_R1.fq.gz",
+    benchmark:
+        BENCHDIR / "finalize_unmapped_fq_SE_{unit}.benchmark.txt"
+    shell:
+        "{PATH.samtools} fastq -F 0x900 -0 {output:q} -s /dev/null -n {input:q}"
 
 
 rule qc_unmapped:

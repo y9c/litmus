@@ -88,6 +88,8 @@ def test_reports():
         ]
         subprocess.run(cmd, check=True, cwd=root, env=env)
         html = (root / "sites.html").read_text()
+        subprocess.run([*cmd, "--threads", "2"], check=True, cwd=root, env=env)
+        assert (root / "sites.html").read_text() == html
         for name in ["logo", "metagene", "motifconv", "motiffig_41", "motiffig_42"]:
             assert html.count(f'id="{name}"') == 1, name
         assert html.count("<main>") == 1

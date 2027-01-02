@@ -71,10 +71,11 @@ def _run_mapping(limits, accepted, *, container_defaults=False):
                     ["snakemake", *targets, "-s", str(snakefile), "--cores", str(cores),
                      "-np", "--configfiles", str(ROOT / "default.yaml"), "budget.yaml",
                      "--allowed-rules", "prepare_reference", "prepare_mapping",
-                     "map_cascade", "finalize_unmapped_fq"],
+                     "map_cascade", "finalize_unmapped_fq", "finalize_unmapped_se"],
                     cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 )
                 assert result.returncode == 0, result.stdout
+                assert result.stdout.count("fastq -F 0x900") == 2, result.stdout
                 assert result.stdout.count(f"-t {expected} --processes") == 2, result.stdout
         subprocess.run(
             [
@@ -93,6 +94,7 @@ def _run_mapping(limits, accepted, *, container_defaults=False):
                 "prepare_mapping",
                 "map_cascade",
                 "finalize_unmapped_fq",
+                "finalize_unmapped_se",
             ],
             cwd=root,
             check=True,

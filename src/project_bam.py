@@ -115,7 +115,7 @@ def _shards(src, tmp, limit):
                     count += 1
                 if count >= limit:
                     break
-        yield path
+        yield path, count
 
 
 def parallel_project(src, info, header, workers, limit=100000):
@@ -135,7 +135,16 @@ def parallel_project(src, info, header, workers, limit=100000):
         ) as pool,
     ):
         queue = deque()
-        for path in _shards(src, tmp, limit):
+        for path, count in _shards(src, tmp, limit):
+            if not queue and count < limit:
+                # A single partial shard has no parallel work. Project in
+                # the coordinator without spawning a worker or writing a
+                # second temporary BAM. Keep the input query order intact.
+                annotation = transcript_lookup(load_annotation(info))
+                with pysam.AlignmentFile(str(path), "rb") as chunk:
+                    for _, group in groupby(chunk, key=lambda r: r.query_name):
+                        yield from project_group(group, annotation, header)
+                return
             queue.append(pool.submit(_project_shard, path))
             if len(queue) >= workers + 2:
                 yield from consume(queue.popleft())

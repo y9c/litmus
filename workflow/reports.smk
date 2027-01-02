@@ -127,11 +127,11 @@ rule report_sites:
         reftypes=SITE_REFTYPES,
     shell:
         """
-        export POLARS_MAX_THREADS={threads}
+        export POLARS_MAX_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
         export REPORT_HTML="{PATH.report_html}"
         export CORALSNAKE="{PATH.coralsnake}"
         export MOTIF_ENRICH="{PATH.motif_enrich}"
-        {PATH.report_sites} {output:q} \
+        {PATH.report_sites} {output:q} --threads {threads} \
             --mqc {input.mqc:q} \
             --motif-ratio {input.motif_ratio:q} \
             --sites {input.sites:q} --gtf {input.gtf:q} \

@@ -27,6 +27,7 @@ import sys
 import shlex
 import gzip
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 
@@ -100,7 +101,10 @@ def main():
     ap.add_argument("--samples", nargs="+", required=True)
     ap.add_argument("--reftypes", nargs="+", default=[])
     ap.add_argument("--base", default="A")
+    ap.add_argument("--threads", type=int, default=1)
     args = ap.parse_args()
+    if args.threads < 1:
+        ap.error("--threads must be positive")
     if args.by_motif_genome and len(args.by_motif_genome) != len(args.samples):
         ap.error("provide one genome motif file per sample")
 
@@ -123,30 +127,30 @@ def main():
             motifs = None
         del weights
 
+        profile = root / "profile.tsv"
+        matrix = root / "logo.tsv"
+        exports = []
         if has_sites:
-            profile = root / "profile.tsv"
-            run(
-                CORALSNAKE,
-                "metagene",
-                "-i",
-                args.sites,
-                "-g",
-                args.gtf,
-                "-H",
-                "--meta-columns",
-                "1,2,3",
-                "--bins",
-                "100",
-                "--export-profile",
-                profile,
-            )
+            exports.append((CORALSNAKE, "metagene", "-i", args.sites, "-g", args.gtf,
+                            "-H", "--meta-columns", "1,2,3", "--bins", "100",
+                            "--export-profile", profile))
+        if motifs is not None:
+            exports.append((CORALSNAKE, "logo", "-i", motifs, "--matrix", matrix))
+        if args.threads > 1 and len(exports) > 1:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                pending = [pool.submit(run, *cmd) for cmd in exports]
+                for job in pending:
+                    job.result()
+        else:
+            for cmd in exports:
+                run(*cmd)
+
+        if has_sites:
             meta = root / "metagene.html"
             run(REPORT_HTML, "metagene", meta, profile)
             sections.append(meta)
 
         if motifs is not None:
-            matrix = root / "logo.tsv"
-            run(CORALSNAKE, "logo", "-i", motifs, "--matrix", matrix)
             logo = root / "logo.html"
             run(REPORT_HTML, "logo", logo, matrix)
             sections.append(logo)
