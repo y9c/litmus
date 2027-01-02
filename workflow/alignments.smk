@@ -166,7 +166,17 @@ def _projection_threads(w):
 
 
 def _sort_extra(threads):
-    return threads // 4 if _lifted_refs() else min(3, threads - 1)
+    if threads <= 4 or not _lifted_refs():
+        return min(3, threads - 1)
+    return max(2, threads // 4)
+
+
+def _projection_workers(threads):
+    # At four cores the merge and projection phases overlap only partly.
+    # A serial projector would also disable the sharded streaming path.
+    if threads <= 4:
+        return max(1, threads - 1)
+    return max(1, threads - 2 - _sort_extra(threads))
 
 
 rule liftover_bam:
@@ -184,7 +194,7 @@ rule liftover_bam:
         grouped=lambda w: "--grouped" if _project_direct(w.sample) else "",
         resolve="--resolve" if config.get("resolve_exact_pairs") is True else "",
         paired=lambda w: "--paired" if any(is_pe(w.sample, rn) for rn in SAMPLE2DATA[w.sample]) else "",
-        workers=lambda wildcards, threads: max(1, threads - 2 - _sort_extra(threads)),
+        workers=lambda wildcards, threads: _projection_workers(threads),
         # Reserve a stream coordinator and sorting capacity on larger jobs.
         # Keep the nominal sort buffer near 256 MiB across thread budgets.
         extra=lambda wildcards, threads: _sort_extra(threads),
