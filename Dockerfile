@@ -33,7 +33,7 @@ ARG UV_IMAGE="ghcr.io"
 FROM ${UV_IMAGE}/astral-sh/uv:latest AS uv
 
 # ----------- Builder Stage (Heavy) -----------
-FROM python:3.13-slim-trixie AS builder
+FROM python:${PYTHON_VERSION_FOR_APP}-slim-trixie AS builder
 
 ARG SAMTOOLS_VERSION
 ARG FALCO_VERSION
@@ -134,7 +134,7 @@ RUN set -eu; \
 
 
 # ----------- Final Stage -----------
-FROM python:3.13-slim-trixie AS final
+FROM python:${PYTHON_VERSION_FOR_APP}-slim-trixie AS final
 
 ENV DEBIAN_FRONTEND=noninteractive
 LABEL org.opencontainers.image.title="LITMUS"

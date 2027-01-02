@@ -1,0 +1,45 @@
+name: Compare SIF Python runtimes
+on:
+  push:
+    branches: [bench/python-sif]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: PYTHON_VERSION_FOR_APP=${{ matrix.python }}
+          tags: local/litmus:ab
+          outputs: type=docker,dest=/tmp/image.tar
+          cache-from: type=gha
+      - name: Install Apptainer
+        run: |
+          curl -fsSL --retry 3 https://github.com/apptainer/apptainer/releases/download/v1.6.1/apptainer_1.6.1_amd64.deb -o apptainer.deb
+          echo "e1354c1906e464874c569f1403d9cca52d9e829abd10238344910a4b493e3586  apptainer.deb" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y ./apptainer.deb
+      - name: Verify runtime, dependencies and workflow sources
+        run: |
+          apptainer build --mksquashfs-args '-comp zstd -Xcompression-level 19 -b 256K' litmus.sif docker-archive:///tmp/image.tar
+          make verify-sif SIF_FILE=litmus.sif
+          apptainer exec --cleanenv litmus.sif python -c 'import sys; assert sys.version.startswith("${{ matrix.python }}.");print(sys.version)'
+          apptainer exec --cleanenv litmus.sif python -c 'import importlib.metadata as m;print("\n".join(sorted(d.name+"=="+d.version for d in m.distributions())))' > packages.txt
+          sha256sum litmus.sif > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-${{ matrix.python }}
+          path: |
+            litmus.sif
+            packages.txt
+            SHA256SUMS
+          compression-level: 0
+          retention-days: 3
