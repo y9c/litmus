@@ -16,7 +16,16 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  executable:
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/standalone.yml
+
   build-and-push:
+    outputs:
+      digest: ${{ steps.sif.outputs.digest }}
+      version: ${{ steps.version.outputs.VERSION }}
     if: startsWith(github.ref, 'refs/tags/v')
     name: Build and Push Image
     runs-on: ubuntu-24.04
@@ -78,6 +87,7 @@ jobs:
           apptainer version
 
       - name: Build and verify SIF
+        id: sif
         env:
           APPTAINER_DOCKER_USERNAME: ${{ github.actor }}
           APPTAINER_DOCKER_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
@@ -87,7 +97,7 @@ jobs:
           apptainer exec --cleanenv litmus.sif falco --version
           apptainer exec --cleanenv litmus.sif prismalign --version
           apptainer exec --cleanenv litmus.sif samtools --version
-          echo "SIF_SHA256=$(sha256sum litmus.sif | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "digest=$(sha256sum litmus.sif | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -128,15 +138,44 @@ jobs:
       - name: Check mapping, candidate and BH-significant counts
         run: diff -u tests/release/expected.tsv results/results.tsv
 
+  publish:
+    needs: [build-and-push, executable]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-sif
+      - uses: actions/download-artifact@v8
+        with:
+          name: litmus-linux-x86_64
+      - name: Verify both packages
+        run: |
+          sha256sum -c litmus.sha256
+          echo "${{ needs.build-and-push.outputs.digest }}  litmus.sif" | sha256sum -c -
+          chmod +x litmus
+          test "$(./litmus --version)" = "LITMUS ${{ needs.build-and-push.outputs.version }}"
+          sha256sum litmus litmus.sif > SHA256SUMS
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          name: LITMUS ${{ steps.version.outputs.VERSION }}
+          name: LITMUS ${{ needs.build-and-push.outputs.version }}
           generate_release_notes: true
           body: |
+            Download `litmus` for x86-64 AVX2 Linux (tested on Ubuntu 24.04) or `litmus.sif` for Apptainer.
+            The executable bundles Python and Snakemake. It uses Bash, tar, xz and system libraries.
+
+            ```bash
+            chmod +x litmus
+            ./litmus -c config.yaml -o results -j 8 --memory-mib 8192 reads_R1.fastq.gz reads_R2.fastq.gz
+            ```
+
+            Open `results/report.html` offline for paired QC, mapping, site results and job resources.
 
             [Download benchmark data · data-v1](https://github.com/y9c/litmus/releases/download/data-v1/litmus-data-v1.tar.xz)
-
-            SHA-256 · `${{ env.SIF_SHA256 }}`
           fail_on_unmatched_files: true
-          files: litmus.sif
+          files: |
+            litmus
+            litmus.sif
+            SHA256SUMS

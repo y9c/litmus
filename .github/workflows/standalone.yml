@@ -1,5 +1,6 @@
 name: Standalone Linux executable
 on:
+  workflow_call:
   workflow_dispatch:
   push:
     branches: [feature/standalone-linux]

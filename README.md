@@ -12,12 +12,12 @@ Five examples show how the same workflow handles DNA and RNA, including both for
 
 ## Run with one command
 
-### Linux executable (preview)
+### Linux executable
 
-The [Linux build](https://github.com/y9c/litmus/actions/workflows/standalone.yml) produces a self-extracting executable for Ubuntu 24.04 on x86-64 with AVX2. Download the artifact from a successful run and unzip it. The executable includes Python, Snakemake and the analysis tools. It uses system Bash, tar and xz and runs without Apptainer. Supply your own references and annotations in [config.yaml](config.yaml).
+Download [litmus](https://github.com/y9c/litmus/releases/latest/download/litmus) and [SHA256SUMS](https://github.com/y9c/litmus/releases/latest/download/SHA256SUMS) into the same directory. The executable bundles Python, Snakemake and the analysis tools. It runs on x86-64 Linux with AVX2 and uses system Bash, tar, xz and shared libraries including libcurl and libdeflate. It is tested on Ubuntu 24.04. For older systems, use the SIF below. Supply your own references and annotations in [config.yaml](config.yaml).
 
 ```bash
-sha256sum -c litmus.sha256
+sha256sum --ignore-missing -c SHA256SUMS
 chmod +x litmus
 ./litmus -c config.yaml -o results -j 8 --memory-mib 8192 reads_R1.fastq.gz reads_R2.fastq.gz
 ```
@@ -36,7 +36,7 @@ apptainer run -B /data litmus.sif -c config.yaml -j 4 --memory-mib 8192
 
 Set `-j` to the total number of cores for the run. Add `--memory-mib N` to share a memory budget across concurrent steps. The scheduler uses estimates. Use a cgroup or Slurm for a hard limit. Omit `mapping.threads` for automatic allocation or set it to limit each mapping job. See the [CPU budget](docs/development.md#cpu-budget).
 
-Open `report.html` offline. The overview shows sample outcomes and a searchable table of elapsed time, CPU use and peak RSS by job. Scroll through read quality, mapping, unmapped reads, genome coverage and candidate sites, or use the section links to jump directly. Paired libraries show R1 and R2 side by side for duplication, quality spread, base composition and adapter signal.
+Open `report.html` offline. The overview shows input size, read retention, mapping and candidate counts. Resources lists elapsed time, CPU use and peak RSS by job. Scroll through read quality, mapping, unmapped reads, genome coverage and candidate sites, or use the section links to jump directly. Paired libraries show R1 and R2 side by side for duplication, quality spread, base composition and adapter signal.
 
 ## Performance
 
