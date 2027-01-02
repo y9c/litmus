@@ -3,6 +3,11 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from .test_ubs_compat import (
+    test_empty_mask_and_no_background,
+    test_group_and_control,
+    test_group_union_by_reference,
+)
 from .test_streaming import test_grouped_counts, test_qc_boundaries, test_adapter_status_and_range
 from .test_site_models import test_controls, test_end_to_end
 from .test_background import test_partition_names, test_background, test_sparse_site_probabilities, test_multilibrary_gate
@@ -18,7 +23,19 @@ from .test_layer_stats import test_layer_stats, test_rnaseq_worker_budget
 from .test_mapping import test_mapping
 from .test_reports import test_motif_layers, test_assay_target, test_dependencies, test_reports, test_spike_counts
 
+
+def check_ubs_compat():
+    for check in (
+        test_group_and_control,
+        test_empty_mask_and_no_background,
+        test_group_union_by_reference,
+    ):
+        with TemporaryDirectory() as tmp:
+            check(Path(tmp))
+
+
 if __name__ == "__main__":
+    check_ubs_compat()
     with TemporaryDirectory() as tmp:
         test_grouped_counts(Path(tmp))
         test_qc_boundaries(Path(tmp))

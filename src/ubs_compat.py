@@ -14,7 +14,7 @@ KEY = ["ref", "pos", "strand"]
 
 
 def counts(path):
-    df = pl.read_ipc(path, memory_map=False)
+    df = pl.read_ipc(path)
     if df.select(KEY).is_duplicated().any():
         raise ValueError(f"Duplicate genomic key in {path}")
     columns = {}
