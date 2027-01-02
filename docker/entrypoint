@@ -11,10 +11,11 @@ snake="$home/Snakefile"
 conf="config.yaml"
 VENV_PYTHON="${LITMUS_PYTHON:-/opt/app_venv/bin/python}"
 
+unset LITMUS_MEMORY_MIB
 POSITIONAL_ARGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
-  -j | --jobs | --cores | -c | --conf | --mysnake)
+  -j | --jobs | --cores | -c | --conf | --mysnake | --memory-mib)
     [[ -n "${2:-}" ]] || { echo "Missing value for $1" >&2; exit 2; }
     ;;
   esac
@@ -23,6 +24,10 @@ while [[ $# -gt 0 ]]; do
     cores_cmd="$2"
     shift
     shift
+    ;;
+  --memory-mib)
+    export LITMUS_MEMORY_MIB="$2"
+    shift 2
     ;;
   -c | --conf)
     conf="$2"
@@ -137,7 +142,14 @@ LOGFILE="litmus_LOG_$(date +"%F-%H%M%S").txt"
 echo -e "\033[0;32m📝 LOG FILE:\033[0m ${LOGFILE}"
 printf "\033[0;33m ⚙️  Analyzing DAG and executing jobs...\033[0m"
 
-if snakemake --rerun-incomplete --quiet rules --jobs "${cores}" --snakefile "${snake}" "$@" --configfiles "$home/default.yaml" "${conf}" >"${LOGFILE}" 2>&1; then
+export LITMUS_CORES="$cores"
+budget=()
+if [[ -n "${LITMUS_MEMORY_MIB+x}" ]]; then
+  opts=$("$VENV_PYTHON" "$home/src/litmus_budget.py") || exit 2
+  read -ra budget <<< "$opts"
+  printf 'Scheduler budget %s cores, %s MiB total, %s\n' "$cores" "$LITMUS_MEMORY_MIB" "${budget[1]}"
+fi
+if snakemake "${budget[@]}" --rerun-incomplete --quiet rules --jobs "${cores}" --snakefile "${snake}" "$@" --configfiles "$home/default.yaml" "${conf}" >"${LOGFILE}" 2>&1; then
   printf "\r\033[K"
   echo -e "\033[0;32m✅ Pipeline finished successfully!\033[0m"
 else

@@ -9,7 +9,7 @@ echo '47e625dec03ea428914fb7bdf9950c9f2b4e9763f8e93948aae272fd4825cbdb  data.tar
 mkdir data
 tar xJf data.tar.xz -C data
 sed 's|/benchmark/|../|g' data/mixed/config.yaml > data/mixed/test.yaml
-"$exe" -j 4 -c data/mixed/test.yaml -o results data/mixed/R1.fq data/mixed/R2.fq || { tail -80 results/litmus_LOG*;exit 1; }
+"$exe" --memory-mib 4096 -j 4 -c data/mixed/test.yaml -o results data/mixed/R1.fq data/mixed/R2.fq || { tail -80 results/litmus_LOG*;exit 1; }
 cd results
 cp ../data/mixed/truth .
 python=("$XDG_CACHE_HOME"/litmus/*/bin/python3)

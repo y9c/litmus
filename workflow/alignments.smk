@@ -10,7 +10,9 @@ rule combine_bams:
     params:
         runs=lambda wildcards, input: len(input),
         extra=lambda wildcards, threads: max(0, threads - 1),
-    threads: max(4, min(8, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(8, workflow.cores // 2)), 160, 32)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 160, 32)
     benchmark:
         BENCHDIR / "combine_bams_{sample}_{reftype}.benchmark.txt"
     shell:
@@ -50,7 +52,9 @@ rule drop_duplicates:
     output:
         bam=INTERNALDIR / "bam/{sample}.{reftype}.bam",
         txt=INTERNALDIR / "stats/dedup/{sample}.{reftype}.log",
-    threads: 4 if MARKDUP else 1
+    threads: _budget.workers(4 if MARKDUP else 1, 512, 96)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 512, 96)
     benchmark:
         BENCHDIR / "drop_duplicates_{sample}_{reftype}.benchmark.txt"
     shell:
@@ -127,7 +131,9 @@ rule rnaseq_qc:
         outdir=INTERNALDIR / "qc/rnaseq",
         packaged=int(PATH.coralsnake == "coralsnake"),
         layout=lambda w: "" if any(is_pe(w.sample, rn) for rn in SAMPLE2DATA[w.sample]) else "--unpaired",
-    threads: max(4, min(8, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(8, workflow.cores // 2)), 384, 64)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 384, 64)
     benchmark:
         BENCHDIR / "rnaseq_qc_{sample}.benchmark.txt"
     shell:
@@ -198,9 +204,11 @@ rule liftover_bam:
         # Reserve a stream coordinator and sorting capacity on larger jobs.
         # Keep the nominal sort buffer near 256 MiB across thread budgets.
         extra=lambda wildcards, threads: _sort_extra(threads),
-        sort_memory=lambda wildcards, threads: f"{max(16, 256 // (threads // 4 + 1))}M" if threads > 8 else ("64M" if threads >= 4 else "120M"),
+        sort_memory=lambda wildcards, threads: str(_budget.sort_mib(max(16, 256 // (threads // 4 + 1)) if threads > 8 else (64 if threads >= 4 else 120), _sort_extra(threads) + 1)) + "M",
     # Direct projection can start alongside the transcript sort and statistics.
-    threads: _projection_threads
+    threads: lambda w: _budget.workers(_projection_threads(w), 384, 96)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 384, 96)
     benchmark:
         BENCHDIR / "liftover_bam_{sample}.benchmark.txt"
     shell:

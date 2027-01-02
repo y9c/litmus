@@ -18,7 +18,9 @@ rule map_cascade:
         genome=temp(TEMPDIR / "map/{libmode}/{sample}_{rn}.genome.bam"),
         unmap=temp(TEMPDIR / "map/{libmode}/{sample}_{rn}.final_unmap.bam"),
         summary=INTERNALDIR / "stats/map/{libmode}/{sample}_{rn}.summary",
-    threads: int(_mapping_cfg.get("threads", workflow.cores))
+    threads: _budget.workers(int(_mapping_cfg.get("threads", workflow.cores)), 640, 128)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 640, 128)
     benchmark:
         BENCHDIR / "map_cascade_{libmode}_{sample}_{rn}.benchmark.txt"
     params:
@@ -66,9 +68,11 @@ rule finalize_map_bam:
         ),
     output:
         INTERNALDIR / "bam/per_run/{sample}_{rn}.{reftype}.bam",
-    threads: max(4, min(8, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(8, workflow.cores // 2)), 160, 96)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 160, 96)
     params:
-        memory=lambda w, threads: f"{384 // threads}M" if threads > 4 else LAYER_SORT_MEMORY,
+        memory=lambda w, threads: str(_budget.sort_mib(min(96, 384 // threads), threads)) + "M",
     priority: 4
     benchmark:
         BENCHDIR / "finalize_map_bam_{sample}_{rn}_{reftype}.benchmark.txt"

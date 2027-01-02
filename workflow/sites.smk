@@ -82,7 +82,9 @@ rule run_countmut:
                 for group in ((1, 0) if wildcards.view == "per_sample" and _paired_counts(wildcards.sample) else (0, 1))
             ]
         ),
-    threads: max(4, workflow.cores // 4)
+    threads: _budget.workers(max(4, workflow.cores // 4), 256, 64)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 256, 64)
     benchmark:
         BENCHDIR / "run_countmut_{view}_{sample}_{reftype}.benchmark.txt"
     shell:
@@ -138,7 +140,9 @@ rule join_pileup:
         requires=" ".join(
             [("0" if s in SKIP_SAMPLES else "1") for s in SAMPLE2DATA.keys()]
         ),
-    threads: max(4, min(16, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(16, workflow.cores // 2)), 384, 96)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 384, 96)
     benchmark:
         BENCHDIR / "join_pileup_{reftype}.benchmark.txt"
     shell:
@@ -162,10 +166,11 @@ rule merge_sites:
         ),
     output:
         "report_sites/sites.tsv.gz",
-    threads: max(4, min(16, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(16, workflow.cores // 2)), 512, 96)
     benchmark:
         BENCHDIR / "merge_sites.benchmark.txt"
     resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 512, 96),
         runtime=720
     shell:
         """
@@ -202,7 +207,9 @@ rule filter_sites:
     params:
         models=json.dumps(SITE_MODELS),
         shortlist="" if PILEUP_CT else f"--priority --adaptive --adaptive-q {ADAPTIVE_Q}",
-    threads: max(4, min(16, workflow.cores // 2))
+    threads: _budget.workers(max(4, min(16, workflow.cores // 2)), 512, 96)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 512, 96)
     benchmark:
         BENCHDIR / "filter_sites.benchmark.txt"
     shell:

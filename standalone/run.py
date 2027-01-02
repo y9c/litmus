@@ -70,9 +70,14 @@ def main():
     p.add_argument("-c", "--config", required=True, help="Library and reference YAML")
     p.add_argument("-o", "--outdir", default=".", help="Results directory")
     p.add_argument("-j", "--cores", "--jobs", type=int, help="Total CPU budget")
+    p.add_argument(
+        "--memory-mib", type=int, help="Total scheduling budget in MiB (minimum 2048)"
+    )
     p.add_argument("--sample", help="Name for the supplied reads")
     p.add_argument("fastq", nargs="*", metavar="FASTQ")
     args = p.parse_intermixed_args()
+    if args.memory_mib is not None and args.memory_mib < 2048:
+        p.error("Specify at least 2048 MiB")
     if args.cores is not None and args.cores < 1:
         p.error("Core count must be positive")
     home = Path(__file__).resolve().parent
@@ -109,6 +114,8 @@ def main():
     command = ["bash", str(home / "entrypoint"), "-c", target.name]
     if args.cores:
         command.extend(["-j", str(args.cores)])
+    if args.memory_mib:
+        command.extend(["--memory-mib", str(args.memory_mib)])
     os.execv("/bin/bash", command)
 
 

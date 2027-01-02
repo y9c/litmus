@@ -117,7 +117,7 @@ rule prepare_reference:
         info=INTERNALDIR / "ref/{key}.tsv",
     threads: 2
     resources:
-        mem_mb=64000
+        mem_mb=lambda w, input: ( _budget.pool if input.gtf else 256 ) if _budget.pool else 64000
     benchmark:
         BENCHDIR / "prepare_reference_{key}.benchmark.txt"
     run:

@@ -3,6 +3,11 @@ from pathlib import Path
 from types import SimpleNamespace
 import os
 import yaml
+import sys
+sys.path.insert(0, str(Path(workflow.basedir) / "src"))
+from litmus_budget import Budget
+sys.path.pop(0)
+_budget = Budget(os.environ.get("LITMUS_MEMORY_MIB"))
 
 
 # Config loading & merging
@@ -24,9 +29,6 @@ for k, v in user_config.items():
         merged_config[k] = v
 
 config = merged_config
-
-# Per sorting thread for each reference layer.
-LAYER_SORT_MEMORY = "96M"
 
 # Batch / sample metadata
 

@@ -43,7 +43,9 @@ rule trim_reads:
             else f"-o {output.c1} -d {output.s1} "
                  f"--json-file {output.report} {input.r1}"
         ),
-    threads: _trim_budget
+    threads: lambda w: _budget.workers(_trim_budget(w), 256, 64)
+    resources:
+        mem_mb=lambda w, threads: _budget.reserve(threads, 256, 64)
     benchmark:
         BENCHDIR / "trim_reads_{libmode}_{sample}_{rn}.benchmark.txt"
     shell:
