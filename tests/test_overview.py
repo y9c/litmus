@@ -103,3 +103,16 @@ def test_overview(tmp_path):
     from collections import Counter
 
     assert "75.00%" in assignment(Counter(genome=6), 8, 6)
+
+
+def test_offline_resource_summary(monkeypatch):
+    from src.overview import resource_panel
+
+    monkeypatch.setenv("LITMUS_CORES", "8")
+    monkeypatch.setenv("LITMUS_MEMORY_MIB", "4096")
+    assert resource_panel([]) == ""
+    html = resource_panel([(0, "a", "NA", ""), (2, "b<x>", "300", "7")])
+    assert "8 cores · 4096 MiB" in html
+    assert "3.50</td>" in html and "300.00</td>" in html
+    assert html.index("b&lt;x&gt;") < html.index("<td>a</td>")
+    assert "—" in html and "Filter jobs" in html

@@ -44,6 +44,21 @@ quota (rounded down to whole cores, minimum one), a positive `SLURM_CPUS_PER_TAS
 and 16. Pass `-j N` to set a workflow budget explicitly. Snakemake can run independent
 rules together and scales each request down to the available budget.
 
+Both launchers accept `--memory-mib N` (minimum 2048). The scheduler reserves
+10% or 384 MiB, whichever is larger, for orchestration. Each heavy rule
+requests a fixed allowance plus a per-worker estimate from the remaining
+pool. The estimates limit worker counts and concurrency. Each layer sort
+also targets at most one sixth of the pool for sort buffers. Reference
+preparation from GTF runs alone. Snakemake uses the numeric `mem_mb`
+resource as scheduling tokens, one per MiB in this workflow.
+
+These estimates do not bound actual memory. Index sizes, coverage and
+annotation density can dominate the working set. Check job measurements
+in `report.html` and use Slurm or cgroups to enforce a limit. For an
+independent measurement, start in a fresh output directory. Resumed reports
+can include benchmark files from previous invocations. The CPU-only
+requests below apply when memory permits.
+
 | Task | 4 cores | 16 cores |
 | --- | ---: | ---: |
 | PrismAlign with default mapping block | 4 | 16 |

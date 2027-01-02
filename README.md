@@ -19,7 +19,7 @@ The [Linux build](https://github.com/y9c/litmus/actions/workflows/standalone.yml
 ```bash
 sha256sum -c litmus.sha256
 chmod +x litmus
-./litmus -c config.yaml -o results -j 8 reads_R1.fastq.gz reads_R2.fastq.gz
+./litmus -c config.yaml -o results -j 8 --memory-mib 8192 reads_R1.fastq.gz reads_R2.fastq.gz
 ```
 
 Supply one FASTQ for single-end reads or two for paired-end reads. These replace the reads of a single library and preserve its adapter settings. Omit the FASTQ arguments to run the samples listed in YAML. Paths in YAML resolve relative to that file. Command-line paths resolve from the current directory. Use a separate output directory for each input manifest.
@@ -31,12 +31,12 @@ The first run extracts the runtime into `$XDG_CACHE_HOME/litmus` (default `~/.ca
 Download the [standalone SIF](https://github.com/y9c/litmus/releases/latest/download/litmus.sif), edit the [paired human CAM-seq](config.yaml) or [bacterial](config_ecoli.yaml) template and save it as `config.yaml`. With Apptainer on x86-64 Linux (AVX2), mount your data directory and run:
 
 ```bash
-apptainer run -B /data litmus.sif -c config.yaml -j 4
+apptainer run -B /data litmus.sif -c config.yaml -j 4 --memory-mib 8192
 ```
 
-Set `-j` to the total number of cores for the run. Snakemake shares this budget across concurrent steps. Omit `mapping.threads` for automatic allocation or set it to limit each mapping job. See the [CPU budget](docs/development.md#cpu-budget).
+Set `-j` to the total number of cores for the run. Add `--memory-mib N` to share a memory budget across concurrent steps. The scheduler uses estimates. Use a cgroup or Slurm for a hard limit. Omit `mapping.threads` for automatic allocation or set it to limit each mapping job. See the [CPU budget](docs/development.md#cpu-budget).
 
-Open `report.html` offline to inspect quality by cycle, fragment retention, job resources and candidate sites by depth and unconverted fraction.
+Open `report.html` offline. The overview shows sample outcomes and a searchable table of elapsed time, CPU use and peak RSS by job. Follow the tabs for read quality, mapping, genome coverage and candidate sites by depth and unconverted fraction.
 
 ## Performance
 
