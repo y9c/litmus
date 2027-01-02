@@ -597,7 +597,7 @@ def logo_letter(base, x, y, width, height):
             f'd="{_LOGO_GLYPHS[base]}" fill-rule="evenodd" fill="{color}"/>')
 
 
-_LOGO_COLORS = {"A": "#d9480f", "C": "#0b7285", "G": "#e8590c", "T": "#2b8a3e",
+_LOGO_COLORS = {"A": "#365eaa", "C": "#864797", "G": "#c65718", "T": "#2b8a3e",
                 "U": "#2b8a3e", "N": "#57606a"}
 
 

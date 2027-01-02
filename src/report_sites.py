@@ -4,7 +4,7 @@
 Sections rendered (via report_html.py modes):
   * site table        (tables)   from mqc_sites stats
   * metagene          (metagene) from sites.tsv.gz + GTF
-  * sequence logo     (logo)     from sites.tsv.gz
+  * the final assembler adds a site-weighted logo from selected calls
   * motif conversion  (motifconv) per sample x reftype
   * motif enrichment  (motiffig)  per sample
 
@@ -20,14 +20,11 @@ Usage:
 """
 
 import argparse
-import re
 import os
 import subprocess
 import sys
 import shlex
 import gzip
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tempfile
 
@@ -51,37 +48,6 @@ def run(tool, *args):
     subprocess.run([*cmd, *args], check=True)
 
 
-def site_context(sites):
-    """Sum depth once per motif before handing weights to CoralSnake."""
-    valid = re.compile("[ACGTUN]+").fullmatch
-    weights = Counter()
-    present = False
-    with gzip.open(sites, "rt") as fh:
-        header = next(fh, "").rstrip("\r\n").split("\t")
-        depth = [i for i, h in enumerate(header) if h.startswith("Depth_")]
-        motif_col = header.index("Motif") if "Motif" in header else 5
-        single = depth[0] if len(depth) == 1 else None
-        missing = {"", ".", "NA", "null"}
-        for line in fh:
-            if line.isspace():
-                continue
-            present = True
-            row = line.rstrip("\r\n").split("\t")
-            motif = row[motif_col].upper()
-            if not valid(motif):
-                continue
-            if single is not None:
-                value = row[single]
-                if value in missing:
-                    continue
-                total = float(value)
-            else:
-                total = sum(float(row[i]) for i in depth if row[i] not in missing)
-            if total > 0:
-                weights[motif] += total
-    return present, weights
-
-
 def has_rows(path):
     with open(path) as fh:
         next(fh, None)
@@ -98,6 +64,8 @@ def main():
     ap.add_argument("--by-motif", nargs="+", default=[])
     ap.add_argument("--by-motif-genome", nargs="+", default=[])
     ap.add_argument("--filtered", required=True)
+    ap.add_argument("--selected")
+    ap.add_argument("--audit")
     ap.add_argument("--samples", nargs="+", required=True)
     ap.add_argument("--reftypes", nargs="+", default=[])
     ap.add_argument("--base", default="A")
@@ -112,48 +80,28 @@ def main():
     try:
         sections = []
 
-        has_sites, weights = site_context(args.sites)
+        with gzip.open(args.sites, "rt") as fh:
+            next(fh, None)
+            has_sites = any(line.strip() for line in fh)
         root = Path(tmpdir)
         table = root / "tables.html"
         run(REPORT_HTML, "tables", table, *args.mqc, *args.motif_ratio)
         sections.append(table)
 
-        if weights:
-            motifs = root / "weights.tsv"
-            with motifs.open("w") as fh:
-                for motif, weight in weights.items():
-                    print(motif, weight, sep="\t", file=fh)
-        else:
-            motifs = None
-        del weights
-
-        profile = root / "profile.tsv"
-        matrix = root / "logo.tsv"
-        exports = []
-        if has_sites:
-            exports.append((CORALSNAKE, "metagene", "-i", args.sites, "-g", args.gtf,
-                            "-H", "--meta-columns", "1,2,3", "--bins", "100",
-                            "--export-profile", profile))
-        if motifs is not None:
-            exports.append((CORALSNAKE, "logo", "-i", motifs, "--matrix", matrix))
-        if args.threads > 1 and len(exports) > 1:
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                pending = [pool.submit(run, *cmd) for cmd in exports]
-                for job in pending:
-                    job.result()
-        else:
-            for cmd in exports:
-                run(*cmd)
-
         if has_sites:
             meta = root / "metagene.html"
-            run(REPORT_HTML, "metagene", meta, profile)
+            if args.selected and args.audit:
+                if __package__:
+                    from .site_profile import render
+                else:
+                    from site_profile import render
+                annotations = root / "annotation.tsv"
+                run(CORALSNAKE, "metagene", "-i", args.sites, "-g", args.gtf,
+                    "-H", "--meta-columns", "1,2,3", "-o", annotations)
+                meta.write_text("<main>" + render(annotations, args.selected, args.audit) + "</main>")
+            else:
+                meta.write_text('<main><section id="metagene"><p>Call profile unavailable.</p></section></main>')
             sections.append(meta)
-
-        if motifs is not None:
-            logo = root / "logo.html"
-            run(REPORT_HTML, "logo", logo, matrix)
-            sections.append(logo)
 
         if any(map(has_rows, args.by_motif)):
             conversion = root / "conversion.html"

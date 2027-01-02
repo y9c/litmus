@@ -523,8 +523,13 @@ def render(root, base, runs, bodies, styles, script, stamp):
             # Preserve the raw overview and sequence tables. The same QC
             # curves are already drawn above with both mates aligned.
             if i in (1, 2):
+                # Older archived QC sections predate the plot markers.
                 panels[i] = re.sub(
-                    r"<!--qc-plots-->.*?<!--/qc-plots-->",
+                    r'<!--qc-plots-->.*?<!--/qc-plots-->|'
+                    r'<h3[^>]*>(?:Per base sequence quality|Per sequence quality scores|'
+                    r'Per sequence GC content|Per base sequence content|Adapter Content)</h3>'
+                    r'<div class="svgwrap"><div style="overflow-x:auto"><svg[^<]*>.*?</svg>'
+                    r'(?:(?!</section>|<h3|<table).)*?</div></div></div>',
                     "",
                     panels[i],
                     flags=re.DOTALL,
@@ -568,6 +573,11 @@ def render(root, base, runs, bodies, styles, script, stamp):
                 ],
             )
         )
+    if __package__:
+        from .site_logo import refresh_context
+    else:
+        from site_logo import refresh_context
+    panels[4] = refresh_context(root, base, set(runs.values()), panels[4])
     panels[4] = (
         '<div class="site-lead">'
         + "".join(diagnostics)

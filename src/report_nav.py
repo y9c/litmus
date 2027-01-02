@@ -189,33 +189,16 @@ details[open]>summary.flat:before{content:"Hide "}
  :root{--chart-title:12px;--table-font:11px}
  .panel table :is(th,td),#length table td{padding:3px 4px}
  #sites .switches button,summary.flat{padding:8px}
- #sites .profile #sites-logo svg{min-width:544px}
- #sites .profile #sites-metagene svg{min-width:460px}
+ #sites .profile #sites-logo .svgwrap svg{min-width:544px}
+ #sites .profile #sites-metagene:not(.site-rate) svg{min-width:460px}
 }
-#sites .motif-line{display:grid;grid-template-columns:55px repeat(3,minmax(0,1fr));gap:24px;align-items:center;min-height:19px;font-size:12px;font-variant-numeric:tabular-nums}
-#sites .motif-line.labels{margin:5px 0;color:#496477}
-#sites .motif-line span{align-items:center;gap:8px;text-align:right}
-#sites .motif-line span:before{content:"";height:6px;border-radius:2px;background:linear-gradient(to right,var(--color) var(--fill),#e8f0f2 var(--fill))}
-#sites .motif-line span{display:grid;grid-template-columns:1fr 64px;--color:#007b72}
-#sites .motif-line span:before{margin:0}
-#sites .motif-line span:nth-child(3){--color:#4f70a5}
-#sites .motif-line span:last-child{--color:#85552d}
-#sites .motif-line span:last-child:before{height:12px;margin-inline:-4px;background:radial-gradient(circle,var(--color) 0 3px,transparent 3.5px) var(--fill) 50%/8px 8px no-repeat,linear-gradient(#dde7ea,#dde7ea) center/calc(100% - 8px) 1px no-repeat}
-#sites .motif-summary>p{font-size:12px;color:#486278;margin:5px 0}
-#sites .motif-blocks>div+div .labels{display:none}
-@media screen and (min-width:1180px){
- #sites .motif-blocks:has(>div+div){display:grid;grid-template-columns:1fr 1fr;gap:32px}
- #sites .motif-blocks>div+div .labels{display:grid}
- #sites .motif-blocks:has(>div+div) .motif-line{grid-template-columns:44px repeat(3,minmax(0,1fr));gap:14px;min-height:21px}
- #sites .motif-blocks .motif-line span{grid-template-columns:1fr 56px}
- #sites .motif-blocks>div+div{border-left:1px solid #dbe6eb;padding-left:16px;margin-left:-16px}
-}
-@media(max-width:719px){
- #sites .motif-line{gap:4px;grid-template-columns:38px repeat(3,minmax(0,1fr));font-size:11px;min-height:21px}
- #sites .motif-line.labels{font-size:10px;text-align:right}
- #sites .motif-line span{grid-template-columns:1fr 49px;gap:2px}
- #sites .motif-line span:before{height:4px}
-}
+#sites .site-rate svg,#sites .site-bits svg{min-width:0!important;height:auto;display:block;width:100%;max-width:680px;margin:auto;font-size:11px;fill:#40566a}
+#sites .motif-matrices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:14px}
+#sites .motif-cells{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+#sites .motif-cells>*{padding:5px 0;border-radius:3px}
+#sites .motif-cells strong{color:#425b71}
+#sites .site-rate p,#sites .motif-matrices p,#sites-logo p{font-size:12px;color:#46627a;margin:5px 0;text-align:center}
+#sites .motif-matrices h2{font-size:14px}
 .job-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;color:#446076;font-size:13px}
 .job-heading h2{margin:0;border:0}
 .job-heading input{margin-left:auto;padding:6px 10px;border:1px solid #b8cad4;border-radius:6px;color:inherit;background:transparent;max-width:100%}
@@ -230,13 +213,14 @@ main>.panel{scroll-margin-top:52px}
 main>.panel+.panel{margin-top:24px;border-top:2px solid var(--accent)}
 main .panel h2.chapter{font-size:18px!important;color:var(--accent);margin:0;padding:10px 0 4px;border:0}
 #steps{position:sticky;top:0;z-index:20;overflow-x:auto;justify-content:flex-start;gap:clamp(14px,2vw,26px)}
-.mate-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,490px),1fr));gap:10px 18px;min-width:0}
+.mate-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,450px),1fr));gap:10px 18px;min-width:0}
 .mate-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;border-top:1px solid var(--line)}
-.mate-pair figure{margin:0;min-width:0;display:grid;grid-template-rows:2.8em auto 1fr;align-items:start}
+.mate-pair figure{margin:0;min-width:0;display:grid;grid-template-rows:auto auto 1fr;align-items:start}
 .mate-pair figure h3{margin:0;padding:4px 0;line-height:1.2}
 .mate-pair figcaption{display:flex;flex-wrap:wrap;gap:2px 8px;margin-bottom:4px}
 .mate-pair figcaption span{white-space:normal;overflow-wrap:anywhere}
-.mate-pair svg{width:100%;max-height:170px}
+.mate-pair svg{width:100%;max-height:148px}
+.mate-pair figcaption{font-size:11px;line-height:1.25}
 #trim .flags>div,#unmapped .flags>div{display:flex;align-items:center;gap:4px}
 .flags>div span:first-of-type{margin-left:auto}
 @media(max-width:719px){
@@ -401,63 +385,21 @@ if(sites){
  const graphs=[meta,logo].filter(g=>g?.querySelector('svg'));
  if(graphs.length){graphs[0].before(profile);profile.append(...graphs)}
 }
-const motifs=sites?.querySelector('#sites-motifconv');
-const enrich=sites?.querySelectorAll('section[id^="sites-motiffig"]');
-function motifComparison(left,right){
- const rows=section=>Array.from(section.querySelectorAll('tbody tr'),row=>Array.from(row.cells,c=>c.textContent.trim()));
- const means=rows(left),calls=rows(right);
- if(!means.length||!calls.length||means.some(r=>r.length!==4||r[0]!==means[0][0])||calls.some(r=>r.length!==6))return;
- const sample=Array.from(new TextEncoder().encode(means[0][0].replace(/_genome$/,'')),b=>b.toString(16).padStart(2,'0')).join('');
- if(right.id!=='sites-motiffig_'+sample)return;
- const key=m=>m.replaceAll('U','T');
- const value=v=>v && Number.isFinite(Number(v))?Number(v):null;
- const lookup=new Map(means.map(r=>[key(r[1]),value(r[2])]));
- const ranked=new Map(calls.map(r=>[key(r[0]),r]));
- if(lookup.size!==means.length||ranked.size!==calls.length)return;
- const keys=new Set([...ranked.keys(),...lookup.keys()]);
- const grid=document.createElement('section');
- grid.className='motif-summary';
- grid.innerHTML='<h2>Sequence context</h2><div class="motif-line labels"><b>Motif</b><b>Unconverted</b><b>Enrichment</b><b>Conversion</b></div>';
- const labels=grid.lastElementChild;
- const blocks=document.createElement('div');
- const leftBlock=document.createElement('div'),rightBlock=document.createElement('div');
- const split=keys.size>=12?Math.ceil(keys.size/2):keys.size;
- blocks.className='motif-blocks';
- grid.append(blocks);blocks.append(leftBlock);leftBlock.append(labels);
- if(split<keys.size){
-   blocks.append(rightBlock);
-   rightBlock.append(labels.cloneNode(true));
+if(sites?.querySelector('.motif-matrices')){
+ const raw=sites.querySelectorAll('#sites-motifconv,section[id^="sites-motiffig"]');
+ if(raw.length){
+  const details=document.createElement('details');
+  details.innerHTML='<summary>Candidate screen and read classes</summary>';
+  raw[0].before(details);details.append(...raw);
  }
- const maxMean=Math.max(...lookup.values())||1,maxEnrich=Math.max(...calls.map(r=>value(r[3])))||1;
- const useU=calls.some(r=>r[0].includes('U'));
- for(const k of keys){
-  const row=document.createElement('div'),label=document.createElement('b');
-  row.className='motif-line';row.append(label);
-  label.textContent=useU?k.replaceAll('T','U'):k;
-  const call=ranked.get(k),mean=lookup.get(k)??null;
-  for(const [n,max,unit] of [[mean===null?null:100*mean,100*maxMean,'%'],[value(call?.[3]),maxEnrich,'‰'],[value(call?.[4]),100,'%']]){
-   const cell=document.createElement('span');
-   cell.textContent=n===null?'—':n.toFixed(2)+unit;
-   if(n!==null)cell.style.setProperty('--fill',100*n/max+'%');
-   row.append(cell);
-  }
-  const block=leftBlock.childElementCount>split?rightBlock:leftBlock;
-  block.append(row);
- }
- const note=document.createElement('p');
- note.textContent='Unconverted: mean per site (group 1). Enrichment: filtered sites per 1,000 candidates. Conversion: depth-weighted, high-quality reads. Bars scale to column maxima. Dots show conversion on a 0–100% scale. — No reported value.';
- const details=document.createElement('details');
- details.innerHTML='<summary>Read classes and full motif tables</summary>';
- left.before(grid);grid.append(note,details);details.append(left,right);
 }
-if(motifs && enrich?.length===1)motifComparison(motifs,enrich[0]);
 document.querySelectorAll('.panel details>summary').forEach(s=>s.classList.add('flat'));
 document.querySelectorAll('.panel table').forEach(table=>{
  if(table.rows.length<=12||table.closest('.data-pane'))return;
  const wrap=document.createElement('div');
  wrap.className='table-window';table.before(wrap);wrap.append(table);
 });
-const seqLogo=document.querySelector('#sites-logo svg');
+const seqLogo=document.querySelector('#sites-logo .svgwrap svg');
 if(seqLogo){
  const box=seqLogo.viewBox.baseVal;
  // Compress only the vertical score axis, preserving stack height ratios.
@@ -479,7 +421,7 @@ if(seqLogo){
   green[1].parentElement.remove();
  }
 }
-const profilePlot=document.querySelector('#sites-metagene svg');
+const profilePlot=document.querySelector('#sites-metagene:not(.site-rate) svg');
 if(profilePlot){
  const box=profilePlot.viewBox.baseVal;
  profilePlot.setAttribute('viewBox',[-34,-23,box.width+65,box.height+49].join(' '));

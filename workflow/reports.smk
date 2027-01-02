@@ -85,8 +85,7 @@ rule report_mapping:
 rule report_sites:
     """Render all site-related report sections into one sites.html.
 
-    Sections: the site table (from mqc stats), metagene coverage + sequence
-    logo (from sites.tsv.gz), and per-sample motif conversion + enrichment
+    Sections: the site table (from mqc stats), metagene coverage (from sites.tsv.gz), and per-sample motif conversion + enrichment
     (from the per-motif rate tables).  Each section is rendered to a temp HTML
     then assembled into report_sites/sites.html.
     """
@@ -101,7 +100,7 @@ rule report_sites:
             INTERNALDIR / "stats/mqc/sites/motif_ratio_{reftype}_mqc.tsv",
             reftype=SITE_REFTYPES,
         ),
-        # site context (metagene + logo)
+        # metagene coverage
         sites="report_sites/sites.tsv.gz",
         gtf=REF[SITE_REF_KEY]["gtf"],
         # per-sample motif conversion + enrichment
@@ -115,6 +114,8 @@ rule report_sites:
             sample=SAMPLE2DATA.keys(),
         ) if SITE_REF_KEY in SITE_REFTYPES else [],
         filtered="report_sites/filtered.tsv",
+        selected="report_sites/filtered.q05.tsv" if PILEUP_CT else "report_sites/filtered.adaptive.tsv",
+        audit="report_sites/filtered.tsv.audit.json",
     output:
         "report_sites/sites.html",
     threads: 2
@@ -136,7 +137,7 @@ rule report_sites:
             --motif-ratio {input.motif_ratio:q} \
             --sites {input.sites:q} --gtf {input.gtf:q} \
             --by-motif {input.by_motif:q} \
-            --filtered {input.filtered:q} {params.genome_args:q} --base {params.target_base:q} \
+            --selected {input.selected:q} --audit {input.audit:q} --filtered {input.filtered:q} {params.genome_args:q} --base {params.target_base:q} \
             --samples {params.samples:q} --reftypes {params.reftypes:q}
         """
 
@@ -168,7 +169,7 @@ rule final_report:
         rules.report_qc_trimmed.output,
         rules.unmapped_report.output,
         rules.report_mapping.output,
-        rules.report_sites.output,   # site table + metagene + logo + motif + enrich
+        rules.report_sites.output,   # site table + metagene + motif + enrich
         rules.report_rnaseq.output,
     output:
         "report.html",

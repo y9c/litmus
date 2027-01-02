@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from src.report_sites import site_context
+from src.site_logo import refresh_context
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,15 +51,10 @@ def test_reports():
             fh.write(header)
             for pos in (100, 110):
                 fh.write(f"chr1\t{pos}\t+\tg\t{pos}\t{motif}\t2\t3\n")
-        assert site_context(sites) == (True, {motif: 10})
-        single = root / "single.tsv.gz"
-        with gzip.open(single, "wt") as fh:
-            fh.write("Motif\tDepth_A\n")
-            for value in ("", ".", "NA", "null", "0", "2", "3.5"):
-                fh.write(f"acgt\t{value}\n")
-        assert site_context(single) == (True, {"ACGT": 5.5})
         (root / "filtered.tsv").write_text(f"Motif\tp_A\tp_B\n{motif}\t0.1\t0.2\n")
         (root / "qc.tsv").write_text("Sample\tCount\nA\t1\nB\t1\n")
+        (root / "filtered.adaptive.tsv").write_text("Chrom\tPos\tStrand\tMotif\nchr1\t100\t+\t" + motif + "\n")
+        (root / "audit.json").write_text('{"min_depth": 1}')
         files = ["A.genome.tsv", "B.genome.tsv"]
         for file in files:
             (root / file).write_text(
@@ -78,6 +73,7 @@ def test_reports():
             "ref.gtf",
             "--filtered",
             "filtered.tsv",
+            "--selected", "filtered.adaptive.tsv", "--audit", "audit.json",
             "--samples",
             "A",
             "B",
@@ -90,7 +86,7 @@ def test_reports():
         html = (root / "sites.html").read_text()
         subprocess.run([*cmd, "--threads", "2"], check=True, cwd=root, env=env)
         assert (root / "sites.html").read_text() == html
-        for name in ["logo", "metagene", "motifconv", "motiffig_41", "motiffig_42"]:
+        for name in ["metagene", "motifconv", "motiffig_41", "motiffig_42"]:
             assert html.count(f'id="{name}"') == 1, name
         assert html.count("<main>") == 1
         assert "Unconverted fraction by motif · mean across sites" in html
@@ -318,3 +314,44 @@ def test_motif_layers():
         assert (root / "summary").read_text().splitlines()[1].startswith("Depth_a.1\t")
         assert (root / "g").read_text().splitlines() == ["GAC", "0.8"]
         assert (root / "h").read_text().splitlines() == ["GAC", "0.3"]
+
+def test_sequence_context(tmp_path):
+    root = tmp_path / "report_sites"
+    root.mkdir()
+    f = root / "filtered.adaptive.tsv"
+    f.write_text("Motif\tDepth_x\n" + ("T"*14 + "GAC" + "T"*14 + "\t1\n")*19
+                 + "A"*31 + "\t900\n")
+    folder = tmp_path / "internal_files/stats/ratio/by_motif"
+    folder.mkdir(parents=True)
+    (folder / "x.genome.tsv").write_text("Motif\tUnconverted\tDepth\nGAC\t2\t100\n")
+    html = refresh_context(tmp_path, "A", {"x"}, '<section id="logo">old</section>')
+    assert "old" not in html and "20 complete 15-mers" in html
+    assert "GAC · 19 / 20" in html and "2.00%" in html and "GAC · 2 / 100" in html
+    assert "Sequence logo requires" not in html
+    assert "motif-matrices" not in refresh_context(tmp_path, "A", {"x", "y"}, "")
+    assert refresh_context(tmp_path, "C", {"x"}, "") == ""
+    (root / "filtered.q05.tsv").write_text("Motif\n" + "C"*31 + "\n")
+    sparse = refresh_context(tmp_path, "C", {"x"}, "")
+    assert "1 complete windows" in sparse and "<svg" not in sparse
+
+def test_profile_excludes_ambiguous_and_shallow(tmp_path):
+    from src.site_profile import profile
+    a = tmp_path / "mapped.tsv"
+    hits = tmp_path / "hits.tsv"
+    hits.write_text("Chrom\tPos\tStrand\n22\t42\t-\n22\t44\t+\n")
+    a.write_text("Chromosome\tEnd\tStrand\tDepth_x\ttranscript_start\tstart_codon_pos\tstop_codon_pos\ttranscript_length\n"
+                 + "".join(f"22\t{i}\t{strand}\t{d}\t{pos}\t5\t22\t45\n"
+                           for i,strand,d,pos in [(42,"-",11,25),(42,"+",11,24),(43,"+",10,25),
+                                                   (44,"+",20,26),(44,"+",20,24),(45,"+",11,0)]))
+    bins = profile(a, hits, 10)
+    assert bins[0] == (0,1) and bins[24] == (0,1) and bins[25] == (1,1)
+    assert sum(n for k,n in bins)==3
+
+
+def test_profile_connects_boundaries_but_breaks_at_empty_bins():
+    from src.site_profile import draw
+    bins = [(1, 100)] * 45
+    stroke = 'stroke="#00776c" stroke-width="2"'
+    assert draw(bins, 10, True).count(stroke) == 44
+    bins[5] = (0, 0)
+    assert draw(bins, 10, True).count(stroke) == 42

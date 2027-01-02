@@ -38,6 +38,10 @@ Set `-j` to the total number of cores for the run. Add `--memory-mib N` to share
 
 Open `report.html` offline. The overview shows input size, read retention, mapping and candidate counts. Resources lists elapsed time, CPU use and peak RSS by job. Scroll through read quality, mapping, unmapped reads, genome coverage and candidate sites, or use the section links to jump directly. Paired libraries show R1 and R2 side by side for duplication, quality spread, base composition and adapter signal.
 
+The sequence logo weights each complete 15-mer once and requires at least 20 selected sites. A-based assays use adaptive calls and C-based assays use the q ≤ 0.05 set. The metagene curve shows calls per 100 sites above the depth threshold in at least one sample, restricted to unique coding-transcript assignments. Grey bars give the denominator. Each transcript region is scaled separately. Motif retention includes positive sites and is depth-weighted.
+
+Rerun the same command in the same output directory after an interruption. Snakemake retries incomplete steps. To regenerate the final HTML from complete, current inputs, remove only `report.html` and rerun the command.
+
 ## Performance
 
 [![Mapping yield, time, memory and paired mapping accuracy for the latest tested SIF](https://yech.xyz/litmus/performance.svg)](https://yech.xyz/litmus/)
